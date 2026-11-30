@@ -10,6 +10,7 @@ const PublicView = () => {
     const [song, setSong] = useState('');
     const [artist, setArtist] = useState('');
     const [backingTrack, setBackingTrack] = useState('karaoke');
+    const [isAcoustic, setIsAcoustic] = useState(false);
     const [technicalNeeds, setTechnicalNeeds] = useState('');
     const [queue, setQueue] = useState([]);
     const [nowPlaying, setNowPlaying] = useState(null);
@@ -116,7 +117,8 @@ const PublicView = () => {
                     song,
                     artist,
                     backingTrack,
-                    technicalNeeds: backingTrack === 'none' ? technicalNeeds : null,
+                    performanceStyle: isAcoustic ? 'acoustic' : 'backing',
+                    technicalNeeds: isAcoustic ? technicalNeeds : null,
                     status: 'pending',
                     createdAt: serverTimestamp()
                 }),
@@ -129,6 +131,7 @@ const PublicView = () => {
             setSong('');
             setArtist('');
             setBackingTrack('karaoke');
+            setIsAcoustic(false);
             setTechnicalNeeds('');
             setTimeout(() => setSubmitted(false), 3000);
         } catch (error) {
@@ -161,7 +164,7 @@ const PublicView = () => {
                             <Mic2 className="text-white w-12 h-12 hidden z-0" />
                         </div>
                         <h1 className={`text-2xl font-black tracking-tight bg-gradient-to-r ${currentTheme.textGradient} bg-clip-text text-transparent transition-all`}>
-                            Open Mic
+                            Sip n Sing
                         </h1>
                         <p className={`text-xs ${currentTheme.text} font-medium tracking-widest uppercase mt-1 transition-colors`}>Music Society</p>
                     </div>
@@ -240,8 +243,8 @@ const PublicView = () => {
                                     <div className="flex gap-2 p-1 bg-slate-950/50 rounded-xl border border-slate-800">
                                         <button
                                             type="button"
-                                            onClick={() => setBackingTrack('karaoke')} // Default to karaoke if they switch back
-                                            className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${backingTrack !== 'none'
+                                            onClick={() => { setIsAcoustic(false); setBackingTrack('karaoke'); }}
+                                            className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${!isAcoustic
                                                 ? `${currentTheme.bg} ${currentTheme.text} shadow-lg border border-white/10`
                                                 : 'text-slate-500 hover:text-slate-300'
                                                 }`}
@@ -250,8 +253,8 @@ const PublicView = () => {
                                         </button>
                                         <button
                                             type="button"
-                                            onClick={() => setBackingTrack('none')}
-                                            className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${backingTrack === 'none'
+                                            onClick={() => { setIsAcoustic(true); setBackingTrack('none'); }}
+                                            className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${isAcoustic
                                                 ? `${currentTheme.bg} ${currentTheme.text} shadow-lg border border-white/10`
                                                 : 'text-slate-500 hover:text-slate-300'
                                                 }`}
@@ -260,8 +263,17 @@ const PublicView = () => {
                                         </button>
                                     </div>
 
-                                    {backingTrack === 'none' ? (
-                                        <div className="animate-fade-in-up">
+                                    {isAcoustic && (
+                                        <div className="animate-fade-in-up space-y-3">
+                                            <label className="flex items-center gap-2 text-sm text-slate-300">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={backingTrack !== 'none'}
+                                                    onChange={(e) => setBackingTrack(e.target.checked ? 'karaoke' : 'none')}
+                                                />
+                                                I need a backing track
+                                            </label>
+                                            <p className="text-xs text-slate-500">Leave unchecked to perform without a backing track.</p>
                                             <label className="text-[10px] uppercase tracking-wider font-bold text-slate-500 mb-1.5 block">Technical Requirements</label>
                                             <textarea
                                                 value={technicalNeeds}
@@ -271,7 +283,8 @@ const PublicView = () => {
                                                 required
                                             />
                                         </div>
-                                    ) : (
+                                    )}
+                                    {backingTrack !== 'none' && (
                                         <div className="animate-fade-in-up grid grid-cols-2 gap-3">
                                             <button
                                                 type="button"

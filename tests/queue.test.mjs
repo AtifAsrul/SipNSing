@@ -1,9 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareRequests, getNextQueueOrder, moveInQueue, getYoutubeSearchUrl } from '../src/queue.js';
+import { compareRequests, getNextQueueOrder, moveInQueue, getYoutubeSearchUrl, normalizeTrackUrl, isAcousticRequest } from '../src/queue.js';
 
 const legacy = (id, seconds, nanoseconds = 0) => ({ id, createdAt: { seconds, nanoseconds } });
 const ids = queue => [...queue].sort(compareRequests).map(request => request.id);
+
+test('no-track values never become links and acoustic performances can have a track', () => {
+    for (const value of [undefined, null, '', 'none', ' NONE ']) {
+        assert.equal(normalizeTrackUrl(value), '');
+    }
+    assert.equal(normalizeTrackUrl(' https://youtu.be/example '), 'https://youtu.be/example');
+    assert.equal(isAcousticRequest({ backingTrack: 'none' }), true);
+    assert.equal(isAcousticRequest({ performanceStyle: 'acoustic', backingTrack: 'karaoke' }), true);
+    assert.equal(isAcousticRequest({ performanceStyle: 'acoustic', backingTrack: 'original' }), true);
+    assert.equal(isAcousticRequest({ backingTrack: 'karaoke' }), false);
+});
 
 test('existing requests retain submission order, including timestamps within one second', () => {
     const queue = [legacy('later', 10, 500000000), legacy('first', 9), legacy('earlier', 10, 100000000)];

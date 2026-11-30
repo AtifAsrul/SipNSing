@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { collection, query, orderBy, onSnapshot, doc, updateDoc, where, limit, writeBatch, getDocs, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { compareRequests, getNextQueueOrder, moveInQueue, getYoutubeSearchUrl } from '../queue';
+import { compareRequests, getNextQueueOrder, moveInQueue, getYoutubeSearchUrl, normalizeTrackUrl, isAcousticRequest } from '../queue';
 import { Play, Check, X, Search, Trash2, ArrowUp, ArrowDown, Edit2, Save, History, ListMusic, AlertTriangle, Mic2, Disc3, Guitar } from 'lucide-react';
 
 const AdminDashboard = () => {
@@ -81,8 +81,8 @@ const AdminDashboard = () => {
     };
 
     const handleApprove = async (request) => {
-        const url = prompt(`Enter YouTube URL for "${request.song}" by ${request.artist}:\n(Type "none" for no backing track)`);
-        if (!url?.trim() || queueBusy) return;
+        const url = prompt(`YouTube URL for "${request.song}" by ${request.artist}:\nPaste a backing track, or leave blank / type "none" for no track.`, isAcousticRequest(request) && request.backingTrack === 'none' ? 'none' : '');
+        if (url === null || queueBusy) return;
         setQueueBusy(true);
         try {
             // Read the current queue so a delayed approval still joins the end.
@@ -90,7 +90,7 @@ const AdminDashboard = () => {
             const queue = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
             await updateDoc(doc(db, 'requests', request.id), {
                 status: 'queued',
-                youtubeUrl: url.trim(),
+                youtubeUrl: normalizeTrackUrl(url),
                 queueOrder: getNextQueueOrder(queue)
             });
         } catch (error) {
@@ -131,11 +131,9 @@ const AdminDashboard = () => {
     };
 
     const handlePlay = async (request) => {
-        if (request.youtubeUrl) {
-            window.open(request.youtubeUrl, '_blank');
-        } else {
-            alert("No YouTube URL found for this song.");
-            return;
+        const trackUrl = normalizeTrackUrl(request.youtubeUrl);
+        if (trackUrl) {
+            window.open(trackUrl, '_blank');
         }
 
         if (nowPlaying) {
@@ -162,7 +160,7 @@ const AdminDashboard = () => {
         await updateDoc(doc(db, 'requests', editingId), {
             song: editForm.song,
             artist: editForm.artist,
-            youtubeUrl: editForm.youtubeUrl
+            youtubeUrl: normalizeTrackUrl(editForm.youtubeUrl)
         });
         setEditingId(null);
     };
@@ -316,7 +314,7 @@ const AdminDashboard = () => {
                                                     {req.igHandle && <span className="text-purple-400 ml-1">(@{req.igHandle})</span>}
                                                 </p>
                                                 <div className="flex flex-wrap gap-2 mt-2">
-                                                    {req.backingTrack === 'none' ? (
+                                                    {isAcousticRequest(req) ? (
                                                         <div className="flex items-center gap-2 bg-amber-900/30 border border-amber-500/30 px-2 py-1 rounded text-amber-200 text-xs">
                                                             <Guitar size={14} />
                                                             <span className="font-bold">Acoustic</span>
@@ -415,7 +413,7 @@ const AdminDashboard = () => {
                                                         {req.singerName} {req.igHandle && <span className="text-purple-400">(@{req.igHandle})</span>}
                                                     </p>
                                                     <div className="flex flex-wrap gap-2 mt-1 mb-1">
-                                                        {req.backingTrack === 'none' ? (
+                                                        {isAcousticRequest(req) ? (
                                                             <div className="flex items-center gap-2 text-amber-400 text-xs">
                                                                 <Guitar size={12} />
                                                                 <span className="font-bold">Acoustic</span>
@@ -433,9 +431,13 @@ const AdminDashboard = () => {
                                                             </div>
                                                         )}
                                                     </div>
-                                                    <a href={req.youtubeUrl} target="_blank" rel="noreferrer" className="text-xs text-blue-400 hover:underline truncate block">
-                                                        {req.youtubeUrl}
-                                                    </a>
+                                                    {normalizeTrackUrl(req.youtubeUrl) ? (
+                                                        <a href={normalizeTrackUrl(req.youtubeUrl)} target="_blank" rel="noreferrer" className="text-xs text-blue-400 hover:underline truncate block">
+                                                            Backing track: {normalizeTrackUrl(req.youtubeUrl)}
+                                                        </a>
+                                                    ) : (
+                                                        <p className="text-xs text-slate-400">No backing track</p>
+                                                    )}
                                                 </div>
                                             </div>
                                             <div className="flex gap-2 shrink-0">
@@ -460,7 +462,7 @@ const AdminDashboard = () => {
                                                 <button
                                                     onClick={() => handlePlay(req)}
                                                     className="bg-purple-600 hover:bg-purple-500 text-white p-2 rounded-full transition-colors"
-                                                    title="Play (Open in New Tab)"
+                                                    title={normalizeTrackUrl(req.youtubeUrl) ? 'Play (Open in New Tab)' : 'Start performance (no backing track)'}
                                                 >
                                                     <Play size={20} fill="currentColor" />
                                                 </button>

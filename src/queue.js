@@ -8,6 +8,15 @@ export const compareRequests = (a, b) => getQueueOrder(a) - getQueueOrder(b)
 
 export const getNextQueueOrder = (queue) => Math.max(0, ...queue.map(getQueueOrder)) + 1;
 
+// Support older requests that stored the literal word "none" as a URL.
+export const normalizeTrackUrl = (value) => {
+    const url = (value || '').trim();
+    return url.toLowerCase() === 'none' ? '' : url;
+};
+
+export const isAcousticRequest = (request) => request.performanceStyle === 'acoustic'
+    || request.backingTrack === 'none';
+
 export const moveInQueue = (queue, id, direction) => {
     const reordered = [...queue].sort(compareRequests);
     const index = reordered.findIndex(request => request.id === id);
