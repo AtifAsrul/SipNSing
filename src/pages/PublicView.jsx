@@ -377,7 +377,7 @@ const PublicView = () => {
                             </h2>
                             {queue.length > 0 && (
                                 <span className={`text-xs font-medium px-2 py-1 rounded-full border ${currentTheme.wait}`}>
-                                    ~{queue.length * 4} min wait
+                                    ~{queue.length * 5} min wait
                                 </span>
                             )}
                         </div>
