@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { collection, query, orderBy, onSnapshot, where, limit } from 'firebase/firestore';
 import { db } from '../firebase';
+import { compareRequests } from '../queue';
 import { Copy, Check, Music, History, Users } from 'lucide-react';
 
 const MarketingView = () => {
@@ -22,12 +23,10 @@ const MarketingView = () => {
                 ...doc.data()
             }));
 
-            // Sort by creation time
-            allRequests.sort((a, b) => {
-                const timeA = a.createdAt?.seconds || 0;
-                const timeB = b.createdAt?.seconds || 0;
-                return timeA - timeB;
-            });
+            // Keep the marketing feed aligned with the stage queue.
+            const statusOrder = { playing: 0, queued: 1, pending: 2 };
+            allRequests.sort((a, b) => statusOrder[a.status] - statusOrder[b.status]
+                || compareRequests(a, b));
 
             setQueue(allRequests);
         });

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, onSnapshot, query, where, orderBy, serverTimestamp, doc } from 'firebase/firestore';
+import { collection, addDoc, onSnapshot, query, where, serverTimestamp, doc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { compareRequests } from '../queue';
 import { Mic2, Music, User, Disc3, Sparkles } from 'lucide-react';
 
 const PublicView = () => {
@@ -84,11 +85,7 @@ const PublicView = () => {
                 ...doc.data()
             }));
 
-            requests.sort((a, b) => {
-                const timeA = a.createdAt?.seconds || 0;
-                const timeB = b.createdAt?.seconds || 0;
-                return timeA - timeB;
-            });
+            requests.sort(compareRequests);
 
             const playing = requests.find(r => r.status === 'playing');
             const queued = requests.filter(r => r.status === 'queued');

@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc, serverTimestamp, where, limit, writeBatch, getDocs, setDoc } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, doc, updateDoc, where, limit, writeBatch, getDocs, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Play, Check, X, Search, Trash2, ExternalLink, Edit2, Save, History, ListMusic, AlertTriangle, Mic2, Disc3, Guitar } from 'lucide-react';
+import { compareRequests, getNextQueueOrder, moveInQueue, getYoutubeSearchUrl } from '../queue';
+import { Play, Check, X, Search, Trash2, ArrowUp, ArrowDown, Edit2, Save, History, ListMusic, AlertTriangle, Mic2, Disc3, Guitar } from 'lucide-react';
 
 const AdminDashboard = () => {
     const [requests, setRequests] = useState([]);
@@ -11,6 +12,7 @@ const AdminDashboard = () => {
     const [editingId, setEditingId] = useState(null);
     const [editForm, setEditForm] = useState({ song: '', artist: '', youtubeUrl: '' });
     const [theme, setTheme] = useState('default');
+    const [queueBusy, setQueueBusy] = useState(false);
 
     // Effect for Theme (Real-time)
     useEffect(() => {
@@ -35,12 +37,7 @@ const AdminDashboard = () => {
                 ...doc.data()
             }));
 
-            // Client-side sort for active items
-            allRequests.sort((a, b) => {
-                const timeA = a.createdAt?.seconds || 0;
-                const timeB = b.createdAt?.seconds || 0;
-                return timeA - timeB;
-            });
+            allRequests.sort(compareRequests);
 
             setRequests(allRequests);
 
@@ -85,11 +82,45 @@ const AdminDashboard = () => {
 
     const handleApprove = async (request) => {
         const url = prompt(`Enter YouTube URL for "${request.song}" by ${request.artist}:\n(Type "none" for no backing track)`);
-        if (url) {
+        if (!url?.trim() || queueBusy) return;
+        setQueueBusy(true);
+        try {
+            // Read the current queue so a delayed approval still joins the end.
+            const snapshot = await getDocs(query(collection(db, 'requests'), where('status', '==', 'queued')));
+            const queue = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
             await updateDoc(doc(db, 'requests', request.id), {
                 status: 'queued',
-                youtubeUrl: url
+                youtubeUrl: url.trim(),
+                queueOrder: getNextQueueOrder(queue)
             });
+        } catch (error) {
+            console.error('Error approving request:', error);
+            alert('Failed to approve request. Please try again.');
+        } finally {
+            setQueueBusy(false);
+        }
+    };
+
+    const handleMove = async (id, direction) => {
+        if (queueBusy) return;
+        setQueueBusy(true);
+        try {
+            const snapshot = await getDocs(query(collection(db, 'requests'), where('status', '==', 'queued')));
+            const queue = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
+            const reordered = moveInQueue(queue, id, direction);
+            if (!reordered) return;
+
+            // Save together so all views receive the same complete ordering.
+            const batch = writeBatch(db);
+            reordered.forEach((request, index) => {
+                batch.update(doc(db, 'requests', request.id), { queueOrder: index + 1 });
+            });
+            await batch.commit();
+        } catch (error) {
+            console.error('Error reordering queue:', error);
+            alert('Failed to reorder queue. Please try again.');
+        } finally {
+            setQueueBusy(false);
         }
     };
 
@@ -306,14 +337,15 @@ const AdminDashboard = () => {
                                             </div>
                                             <div className="flex gap-2">
                                                 <button
-                                                    onClick={() => window.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(req.song + ' karaoke ' + req.artist)}`, '_blank')}
+                                                    onClick={() => window.open(getYoutubeSearchUrl(req), '_blank')}
                                                     className="flex-1 bg-slate-700 hover:bg-slate-600 text-white py-2 rounded flex items-center justify-center gap-2 text-sm transition-colors"
                                                 >
                                                     <Search size={16} /> Search
                                                 </button>
                                                 <button
                                                     onClick={() => handleApprove(req)}
-                                                    className="flex-1 bg-green-600 hover:bg-green-500 text-white py-2 rounded flex items-center justify-center gap-2 text-sm transition-colors"
+                                                    disabled={queueBusy}
+                                                    className="flex-1 bg-green-600 hover:bg-green-500 disabled:opacity-40 text-white py-2 rounded flex items-center justify-center gap-2 text-sm transition-colors"
                                                 >
                                                     <Check size={16} /> Approve
                                                 </button>
@@ -374,7 +406,7 @@ const AdminDashboard = () => {
                                             </div>
                                         </div>
                                     ) : (
-                                        <div className="flex items-center justify-between gap-4">
+                                        <div className="flex flex-wrap items-center justify-between gap-4">
                                             <div className="flex items-center gap-4 min-w-0">
                                                 <span className="text-slate-500 font-bold text-lg w-6">{index + 1}</span>
                                                 <div className="min-w-0">
@@ -407,6 +439,24 @@ const AdminDashboard = () => {
                                                 </div>
                                             </div>
                                             <div className="flex gap-2 shrink-0">
+                                                <button
+                                                    onClick={() => handleMove(req.id, -1)}
+                                                    disabled={queueBusy || index === 0}
+                                                    className="bg-slate-700 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-white p-2 rounded-full transition-colors"
+                                                    title="Move up"
+                                                    aria-label={`Move ${req.song} up`}
+                                                >
+                                                    <ArrowUp size={18} />
+                                                </button>
+                                                <button
+                                                    onClick={() => handleMove(req.id, 1)}
+                                                    disabled={queueBusy || index === queuedRequests.length - 1}
+                                                    className="bg-slate-700 hover:bg-slate-600 disabled:opacity-30 disabled:cursor-not-allowed text-white p-2 rounded-full transition-colors"
+                                                    title="Move down"
+                                                    aria-label={`Move ${req.song} down`}
+                                                >
+                                                    <ArrowDown size={18} />
+                                                </button>
                                                 <button
                                                     onClick={() => handlePlay(req)}
                                                     className="bg-purple-600 hover:bg-purple-500 text-white p-2 rounded-full transition-colors"
