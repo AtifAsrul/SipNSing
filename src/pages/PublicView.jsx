@@ -163,8 +163,8 @@ const PublicView = () => {
                             />
                             <Mic2 className="text-white w-12 h-12 hidden z-0" />
                         </div>
-                        <h1 className={`text-2xl font-black tracking-tight bg-gradient-to-r ${currentTheme.textGradient} bg-clip-text text-transparent transition-all`}>
-                            Sip n Sing
+                        <h1 className="text-2xl font-black tracking-tight text-white">
+                            Merry Mixer
                         </h1>
                         <p className={`text-xs ${currentTheme.text} font-medium tracking-widest uppercase mt-1 transition-colors`}>Music Society</p>
                     </div>
