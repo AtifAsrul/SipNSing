@@ -166,7 +166,7 @@ const PublicView = () => {
                         <h1 className="text-2xl font-black tracking-tight text-white">
                             Merry Mixer
                         </h1>
-                        <p className={`text-xs ${currentTheme.text} font-medium tracking-widest uppercase mt-1 transition-colors`}>Music Society</p>
+                        <p className={`text-xs ${currentTheme.text} font-medium tracking-widest uppercase mt-1 transition-colors`}>Psychology Society</p>
                     </div>
 
 
