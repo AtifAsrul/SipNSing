@@ -1,0 +1,45 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function member(role) {
+      return request.auth != null && request.auth.token.email_verified == true &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.token.email)) &&
+        get(/databases/$(database)/documents/staff/$(request.auth.token.email)).data.role == role;
+    }
+    function host() { return member('host'); }
+    function staff() { return host() || member('marketing'); }
+    function active(event) {
+      let path = /databases/$(database)/documents/settings/config;
+      return exists(path) ? get(path).data.get('eventId', 'original') == event : event == 'original';
+    }
+    function accepting(event) {
+      let path = /databases/$(database)/documents/settings/config;
+      return active(event) && (!exists(path) || get(path).data.get('signupsOpen', true) == true);
+    }
+    function textIn(s, max) { return s is string && s.size() > 0 && s.size() <= max; }
+    function validSubmission(event) {
+      let d = request.resource.data;
+      return accepting(event) && d.keys().hasOnly(['singerName','song','artist','igHandle','technicalNeeds','performanceStyle','backingTrack','status','createdAt']) &&
+        d.status == 'pending' && d.createdAt == request.time && textIn(d.singerName,100) &&
+        textIn(d.song,160) && textIn(d.artist,120) && d.igHandle is string && d.igHandle.size() <= 160 &&
+        d.performanceStyle in ['acoustic','backing'] && d.backingTrack in ['karaoke','original','none'] &&
+        (d.technicalNeeds == null || (d.technicalNeeds is string && d.technicalNeeds.size() <= 500));
+    }
+    match /staff/{email} { allow get: if request.auth != null && request.auth.token.email_verified == true && request.auth.token.email == email; }
+    match /settings/config { allow get: if true; allow create, update: if host(); }
+    match /events/{event} { allow read: if staff(); allow create, update: if host(); }
+    // Random request IDs double as private receipt links. Public list queries are restricted to the stage lineup.
+    match /requests/{id} {
+      allow get: if active('original') || staff();
+      allow list: if staff() || (active('original') && resource.data.status in ['queued','playing']);
+      allow create: if validSubmission('original');
+      allow update: if host() && active('original');
+    }
+    match /events/{event}/requests/{id} {
+      allow get: if active(event) || staff();
+      allow list: if staff() || (active(event) && resource.data.status in ['queued','playing']);
+      allow create: if validSubmission(event);
+      allow update: if host() && active(event);
+    }
+  }
+}

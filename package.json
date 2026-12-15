@@ -8,6 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "test": "node --test tests/*.test.mjs",
+    "test:emulator": "node --test tests/event.emulator.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

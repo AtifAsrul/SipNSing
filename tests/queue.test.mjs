@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareRequests, getNextQueueOrder, moveInQueue, getYoutubeSearchUrl, normalizeTrackUrl, isAcousticRequest } from '../src/queue.js';
+import { compareRequests, getNextQueueOrder, moveInQueue, getYoutubeSearchUrl, normalizeTrackUrl, isAcousticRequest, cleanHandles, youtubeLink } from '../src/queue.js';
 
 const legacy = (id, seconds, nanoseconds = 0) => ({ id, createdAt: { seconds, nanoseconds } });
 const ids = queue => [...queue].sort(compareRequests).map(request => request.id);
@@ -59,4 +59,16 @@ test('YouTube search respects original, karaoke and legacy track choices and enc
     assert.equal(search('karaoke'), 'Song & Me An Artist karaoke');
     assert.equal(search(undefined), 'Song & Me An Artist karaoke');
     assert.equal(search('none'), 'Song & Me An Artist');
+});
+test('manual ordering can swap equal legacy timestamps', () => {
+    const first = { ...legacy('a', 5), orderTie:'b' };
+    const second = { ...legacy('b', 5), orderTie:'a' };
+    assert.deepEqual(ids([first,second]), ['b','a']);
+});
+
+test('marketing handles and track links accept legacy input', () => {
+    assert.equal(cleanHandles('mira, @@jo @mira'), '@mira @jo');
+    assert.equal(youtubeLink('none'), '');
+    assert.equal(youtubeLink('https://example.org/watch'), '');
+    assert.equal(youtubeLink('https://music.youtube.com/watch?v=test'), 'https://music.youtube.com/watch?v=test');
 });
