@@ -548,7 +548,7 @@ const AdminDashboard = () => {
             </div>
 
             <footer className="mt-12 text-center text-slate-600 text-sm pb-4">
-                <p>Merry Mixer Admin Dashboard • Made by tip_.ziz</p>
+                <p>Sip n Sing Admin Dashboard • Made by tip_.ziz</p>
             </footer>
         </div>
     );
