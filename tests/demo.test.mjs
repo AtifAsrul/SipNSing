@@ -22,6 +22,9 @@ test('preview persists atomic writes, updates other tabs and resets only rehears
     });
     const event = settings.eventId;
     const requests = collection(db, 'events', event, 'requests');
+    const draft = doc(requests);
+    assert.match(draft.id, /^[a-zA-Z0-9_-]+$/);
+    assert.notEqual(draft.id, doc(requests).id);
     const lineup = collection(db, 'events', event, 'lineup');
     const live = await getDocs(query(lineup, where('status', 'in', ['queued', 'playing'])));
     assert.equal(live.size, 4);

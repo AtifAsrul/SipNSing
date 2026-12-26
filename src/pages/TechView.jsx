@@ -7,7 +7,7 @@ import './tech.css';
 function Track({ row, disabled, run }) {
     const [editing, setEditing] = useState(null);
     const [error, setError] = useState('');
-    if (row.backingTrack === 'none') return null;
+    if (row.backingTrack === 'none') return <span className="foh-acoustic">No track needed</span>;
     const link = youtubeLink(row.youtubeUrl);
 
     async function save(e) {
@@ -29,7 +29,7 @@ function Track({ row, disabled, run }) {
                         <TriangleAlert size={16} aria-hidden /> Missing track
                     </strong>
                 )}
-                <a
+                <a className="button"
                     href={link || getYoutubeSearchUrl(row)}
                     target="_blank"
                     rel="noreferrer"
@@ -84,7 +84,7 @@ function Act({ row, disabled, run }) {
                 <strong><MicVocal size={18} aria-hidden /> {row.singerName}</strong>
             </div>
             <div className="foh-setup">
-                <p>{performanceLabel(row)} · {trackLabel(row)}</p>
+                <p>{performanceLabel(row)}{row.backingTrack !== 'none' && ' · ' + trackLabel(row)}</p>
                 {row.technicalNeeds && (
                     <strong><SlidersHorizontal size={16} aria-hidden /> {row.technicalNeeds}</strong>
                 )}
@@ -99,14 +99,14 @@ function StageControl({ row, run }) {
     const live = row.status === 'playing';
     const label = live ? 'Finish act' : 'Mark on stage';
     if (!confirming)
-        return <button className="foh-change" onClick={() => setConfirming(row)}>{label}</button>;
+        return <button className="primary" onClick={() => setConfirming(row)}>{label}</button>;
     return (
         <div className="foh-confirm">
             <p>{live ? 'Finish' : 'Start'} “{confirming.song}” for {confirming.singerName}?</p>
             <div className="actions">
                 <button onClick={() => setConfirming(null)}>Cancel</button>
                 <button
-                    className="foh-change"
+                    className="primary"
                     onClick={async () => {
                         await run(confirming, live ? 'finish' : 'start', { playing: null });
                         setConfirming(null);
@@ -121,21 +121,21 @@ function StageControl({ row, run }) {
 
 function Slot({ row, live, occupied, ready, busy, run }) {
     return (
-        <section className={live ? 'foh-live' : undefined}>
-            <h2>{live ? <><AudioLines size={18} aria-hidden /> On stage</> : 'Up next'}</h2>
+        <section className={live ? 'foh-live' : 'foh-deck'}>
+            <div className="foh-strip">
+                <h2>{live ? <><AudioLines size={18} aria-hidden />On stage</> : 'On deck'}</h2>
+                {row && !occupied && ready && (
+                    <fieldset disabled={busy}>
+                        <StageControl row={row} run={run} />
+                    </fieldset>
+                )}
+            </div>
             {!row ? (
                 <p className="foh-empty">{live ? 'Between acts' : 'No one waiting'}</p>
             ) : (
-                <>
+                <div className="foh-rail">
                     <Act row={row} disabled={busy || !ready} run={run} />
-                    {occupied ? (
-                        <p className="foh-wait">Finish the current act to bring up the next performer.</p>
-                    ) : ready && (
-                        <fieldset disabled={busy}>
-                            <StageControl row={row} run={run} />
-                        </fieldset>
-                    )}
-                </>
+                </div>
             )}
         </section>
     );
@@ -171,7 +171,7 @@ function Console({ config, connected }) {
             <header className="desk-title">
                 <small>{config.title}</small>
                 <h1>Front of house</h1>
-                <p>Start and stop audio in YouTube. Mark the act on stage here to update the lineup.</p>
+                <p>Control audio in YouTube. Update the lineup here.</p>
             </header>
             {!ready && (
                 <p role="status" className="notice">
@@ -189,10 +189,10 @@ function Console({ config, connected }) {
                 </div>
             )}
             {later.length > 0 && (
-                <section className="desk-panel foh-later">
-                    <h2>Later in the lineup</h2>
+                <section className="foh-later">
+                    <h2>Coming up</h2>
                     {later.map((row, i) => (
-                        <article key={row.id} className="desk-row">
+                        <article key={row.id} className="foh-rail">
                             <b>{String(i + 2).padStart(2, '0')}</b>
                             <Act row={row} disabled={disabled} run={run} />
                         </article>

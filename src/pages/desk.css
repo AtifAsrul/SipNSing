@@ -1,0 +1,64 @@
+.desk { min-height: 100svh; overflow-wrap: anywhere; }
+.desk-shell { max-width: 1216px; padding: 0 clamp(18px, 4vw, 48px) 56px; margin: 0 auto; }
+.staff-header {
+    display: flex;
+    align-items: center;
+    gap: clamp(20px, 4vw, 58px);
+    min-height: 78px;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+}
+.staff-header > a:first-child { flex-shrink: 0; }
+.staff-header > a:first-child:hover { text-decoration: none; }
+.staff-header nav { display: flex; align-items: center; align-self: stretch; gap: 30px; }
+.staff-header nav a, .back-to-show { color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.staff-header nav a { height: 100%; font-weight: 530; border-bottom: 2px solid transparent; }
+.staff-header nav a:hover { color: var(--text); text-decoration: none; }
+.staff-header a[aria-current] { color: var(--text); border-color: var(--accent); }
+.desk button.logout, .back-to-show { margin-left: auto; }
+.desk button.logout { background: transparent; color: var(--muted); padding-inline: 10px; font-size: 13px; border-color: transparent; }
+.desk button.logout:hover { color: var(--text); background: var(--surface); }
+.desk h1, .desk h2, .desk h3 { font-weight: 600; line-height: 1.2; }
+.desk h1 { font-size: 34px; letter-spacing: -.045em; }
+.desk h2 { font-size: 21px; letter-spacing: -.03em; }
+.desk h3 { font-size: 18px; letter-spacing: -.02em; }
+.desk-title { margin-block: 28px; }
+.desk-title small { display: block; color: var(--muted); margin-bottom: 5px; font-size: 14px; }
+.desk-panel { background: var(--surface); border: 1px solid var(--line); padding: 20px; border-radius: 14px; min-width: 0; }
+.desk .notice { color: var(--muted); font-size: 15px; margin-bottom: 16px; }
+.staff-entry { max-width: 370px; margin: clamp(56px, 14svh, 160px) auto; }
+.staff-entry .eyebrow { display: block; color: var(--accent); }
+.staff-entry h1 { font: 400 54px/1.08 var(--serif); margin-block: 12px 28px; letter-spacing: -.03em; }
+.staff-entry > p { margin-block: 18px; }
+.staff-entry .form-stack { gap: 9px; }
+.staff-entry .password-field { position: relative; }
+.staff-entry .password-field input { padding-right: 52px; height: 50px; }
+.staff-entry .password-field button {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 48px;
+    background: transparent;
+    color: var(--muted);
+    border: 0;
+}
+.staff-entry button.primary { min-height: 48px; margin-top: 8px; font-size: 15px; }
+.desk .reg-dialog .share-qr { padding: 0; border: none; display: grid; justify-items: center; gap: 24px; text-align: center; }
+.share-qr canvas { width: min(100%, 300px) !important; height: auto !important; border-radius: 8px; }
+.share-qr > div { min-width: 0; }
+.share-qr p { font-size: 14px; color: var(--muted); }
+.share-qr a { display: block; font-size: 14px; margin: 10px 0 18px; user-select: all; }
+.share-qr .actions { justify-content: center; }
+@media (max-width: 720px) {
+    .desk-title { margin-block: 22px; }
+    .desk h1 { font-size: 29px; }
+    .desk-panel { padding: 16px; }
+    .staff-header { min-height: 66px; gap: 2px 16px; flex-wrap: wrap; padding-block: 10px; }
+    .staff-header:has(nav) { padding-bottom: 0; }
+    .staff-header nav { order: 3; flex-basis: 100%; gap: clamp(15px, 6vw, 30px); }
+    .staff-header nav a { min-height: 44px; font-size: 14px; }
+    .staff-entry h1 { font-size: 44px; }
+}
+@media (max-width: 360px) {
+    .staff-header nav { gap: 12px; }
+    .staff-header nav a { font-size: 13px; }
+}

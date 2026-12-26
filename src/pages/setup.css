@@ -1,0 +1,58 @@
+.setup {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    gap: clamp(28px, 6vw, 100px);
+    margin-block: 32px;
+}
+.event-editor summary {
+    cursor: pointer;
+    font-size: 15px;
+    font-weight: 520;
+    padding-block: 12px;
+}
+.event-editor > details { border-top: 1px solid var(--line); padding-block: 8px; }
+.event-editor > details p, .setup aside small { color: var(--muted); font-size: 14px; }
+.event-editor > details form, .event-editor > details .actions { margin-block: 16px; max-width: 610px; }
+.setup aside { position: sticky; top: 22px; align-self: start; min-width: 0; }
+.setup .form-stack h2:nth-of-type(2) { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 28px; }
+.presets, .colour-field { display: flex; align-items: center; gap: 10px; }
+.presets { flex-wrap: wrap; }
+.desk .presets button { padding: 8px 10px; }
+.desk .presets button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface); color: var(--text); }
+.presets span { display: flex; gap: 3px; padding: 4px; border-radius: 4px; }
+.presets i { width: 10px; height: 10px; border-radius: 50%; }
+.colour-field { margin-block: 8px; }
+.colour-field label { margin-right: auto; }
+.desk .colour-field input[type="color"] { cursor: pointer; width: 48px; padding: 3px; }
+.desk .colour-field input:not([type="color"]) { width: 102px; text-align: center; padding-inline: 5px; }
+.desk label.check { display: flex; align-items: center; gap: 12px; }
+.desk .check input { width: 19px; min-height: 19px; accent-color: var(--accent); }
+.setup form > .actions { margin-top: 12px; }
+.setup .show.miniature { --gutter: 18px; border: 1px solid var(--line); border-radius: 14px; margin: 16px 0 10px; overflow: hidden; }
+.miniature .mast .show-width { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 12px; }
+.miniature .availability { display: none; }
+.miniature .request-slot { grid-area: 1 / 2 / span 2; }
+.miniature .organiser { grid-area: 2 / 1; border: 0; padding: 0; font-size: 11px; }
+.desk .miniature .request-button {
+    background: var(--ticket);
+    color: var(--on-ticket);
+    font-size: 12px;
+    padding: 8px;
+    border: none;
+    min-height: 36px;
+}
+.miniature .request-button svg { width: 15px; }
+.desk .miniature .brand { font-size: 19px; }
+.desk .miniature h1 { line-height: 1; font-size: 18px; }
+.miniature .now { padding-block: 36px; }
+.desk .miniature h2 { font: 400 46px/1.1 var(--serif); }
+.miniature .performer, .miniature .original-artist, .miniature .event-notice { font-size: 14px; padding-inline: 12px; }
+.miniature img { margin: 14px; }
+@media (max-width: 820px) {
+    .setup { grid-template-columns: minmax(0, 1fr); }
+    .setup aside { position: static; }
+}
+@media (max-width: 360px) {
+    .desk .miniature .request-button { font-size: 11px; }
+    .miniature .request-button svg { display: none; }
+}

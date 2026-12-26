@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { cleanHandles, getYoutubeSearchUrl, isAcousticRequest, performanceLabel, supportsStyle, youtubeLink } from '../queue';
 import Hint from './Hint';
 
 export default function RequestForm({ mode, row = {}, save, cancel, submitLabel, staff = false, disabled = false }) {
     const editing = Boolean(row.id);
+    const urlId = useId();
     const [style, setStyle] = useState(row.performanceStyle || (isAcousticRequest(row) ? 'acoustic' : 'backing'));
     const [track, setTrack] = useState(row.backingTrack || 'karaoke');
     const [song, setSong] = useState(row.song || '');
@@ -12,6 +13,8 @@ export default function RequestForm({ mode, row = {}, save, cancel, submitLabel,
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const available = editing || supportsStyle(mode, style);
+    const styles = ['backing', 'acoustic', 'band'].filter((s) => editing || supportsStyle(mode, s));
+    const chooseStyle = styles.length > 1 || !available;
 
     async function submit(e) {
         e.preventDefault();
@@ -41,63 +44,67 @@ export default function RequestForm({ mode, row = {}, save, cancel, submitLabel,
             setBusy(false);
         }
     }
+    const handles = <label className="handles"><span>Instagram handles <span>(optional)</span></span>
+        <input name="igHandle" maxLength={160} defaultValue={row.igHandle} placeholder="@singer @guitarist"
+            autoCapitalize="none" autoCorrect="off" spellCheck="false" />
+    </label>;
     return <form onSubmit={submit} className="request-form">
         <fieldset className="form-stack" disabled={busy || disabled}>
             <label>Performer name(s)
                 <input name="singerName" required maxLength={100} defaultValue={row.singerName}
                     autoComplete={staff ? 'off' : 'name'} placeholder="Name to call on stage" />
             </label>
+            {staff && handles}
             <div className="pair">
                 <label>Song title<input required maxLength={160} value={song} onChange={(e) => setSong(e.target.value)} /></label>
                 <label>Artist<input required maxLength={120} value={artist} onChange={(e) => setArtist(e.target.value)} /></label>
             </div>
-            {(mode !== 'karaoke' || editing || !available) && <label>Performance
-                <select value={style} onChange={(e) => {
-                    setStyle(e.target.value);
-                    setTrack(e.target.value === 'backing' ? 'karaoke' : 'none');
-                }}>
-                    {!available && <option value={style} disabled>Choose a different setup</option>}
-                    {['backing', 'acoustic', 'band'].filter((s) => editing || supportsStyle(mode, s)).map((s) =>
-                        <option key={s} value={s}>{s === 'backing' ? 'Sing to a track' : performanceLabel({ performanceStyle: s })}</option>)}
-                </select>
-            </label>}
+            <div className={chooseStyle ? 'pair' : ''}>
+                {chooseStyle && <label>Performance
+                    <select value={style} onChange={(e) => {
+                        setStyle(e.target.value);
+                        setTrack(e.target.value === 'backing' ? 'karaoke' : 'none');
+                    }}>
+                        {!available && <option value={style} disabled>Choose a setup</option>}
+                        {styles.map((s) => <option key={s} value={s}>
+                            {s === 'backing' ? 'Sing to a track' : performanceLabel({ performanceStyle: s })}
+                        </option>)}
+                    </select>
+                </label>}
+                <label>Backing track
+                    <select value={track} onChange={(e) => setTrack(e.target.value)}>
+                        {style !== 'backing' && <option value="none">No track</option>}
+                        <option value="karaoke">Karaoke</option>
+                        <option value="original">With vocals</option>
+                    </select>
+                </label>
+            </div>
             {!available && <p role="alert">The stage setup changed. Choose an available performance.</p>}
-            <label>Backing track
-                <select value={track} onChange={(e) => setTrack(e.target.value)}>
-                    {style !== 'backing' && <option value="none">No backing track</option>}
-                    <option value="karaoke">Karaoke · instrumental</option>
-                    <option value="original">Original · with vocals</option>
-                </select>
-            </label>
             <div hidden={track === 'none'}>
                 <div className="field-head">
-                    <label htmlFor="track-url">YouTube link (optional)</label>
-                    <Hint label="Choosing a track">Paste the exact version or key you want. Leave this blank if you’d like the crew to find one.</Hint>
+                    <label htmlFor={urlId}>YouTube link <span>(optional)</span></label>
+                    <Hint label="Choosing a track">Paste a specific version or key, or leave this blank and the crew will find a track for you.</Hint>
                 </div>
-                <input id="track-url" name="url" type="url" disabled={track === 'none'} maxLength={2048}
-                    defaultValue={youtubeLink(row.youtubeUrl)} placeholder="https://youtu.be/…" />
+                <input id={urlId} name="url" type="url" disabled={track === 'none'} maxLength={2048}
+                    autoCapitalize="none" defaultValue={youtubeLink(row.youtubeUrl)} placeholder="https://youtu.be/…" />
                 {staff && song && <a className="search-track" href={getYoutubeSearchUrl({ song, artist, backingTrack: track })} target="_blank" rel="noreferrer">
                     Search YouTube <ArrowUpRight size={15} />
                 </a>}
             </div>
-            <label>Instagram handles (optional)
-                <input name="igHandle" maxLength={160} defaultValue={row.igHandle} placeholder="@singer @guitarist"
-                    autoCapitalize="none" autoCorrect="off" spellCheck="false" />
-                {!staff && <small>Share these if you’d like the event team to tag you.</small>}
-            </label>
-            <details open={style !== 'backing' || !!row.technicalNeeds || staff}>
-                <summary>Stage setup notes (optional)</summary>
+            {!staff && handles}
+            <details open={style !== 'backing' || !!row.technicalNeeds}>
+                <summary>Stage setup notes <span>(optional)</span></summary>
                 <textarea name="notes" aria-label="Stage setup notes" maxLength={500} defaultValue={row.technicalNeeds}
                     rows={2} placeholder="Two vocal mics and a guitar input" />
             </details>
-            {!staff && <small>Once approved, your stage name and song appear in the lineup. Only staff see handles, links and setup notes.</small>}
+            {!staff && <small>Your stage name and song will appear in the lineup after approval. Add Instagram handles if you’d like the team to tag you.</small>}
         </fieldset>
         {error && <p role="alert">{error}</p>}
         <div className="actions">
-            <button type="submit" className={staff ? 'primary' : 'cta'} disabled={busy || disabled || !available}>
-                {busy ? 'Saving…' : submitLabel} <ArrowRight size={18} />
-            </button>
             <button type="button" className="cancel" disabled={busy} onClick={cancel}>Cancel</button>
+            <button type="submit" className="primary" disabled={busy || disabled || !available}>
+                {busy ? 'Saving…' : submitLabel} <ArrowRight size={17} />
+            </button>
         </div>
     </form>;
 }

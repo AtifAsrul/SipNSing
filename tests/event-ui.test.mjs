@@ -2,6 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cleanHandles, performanceLabel, supportsStyle, trackLabel, youtubeLink } from '../src/queue.js';
 import { foreground, palette, themes, themeVars, waitLabel } from '../src/theme.js';
+import { matchesStaffPassword } from '../src/staffPassword.js';
+
+test('The built-in desk password rejects blanks, sample input and the retired demo PIN', async () => {
+    for (const password of ['', 'test', '2468']) {
+        assert.equal(await matchesStaffPassword(password), false);
+    }
+});
 
 test('Stage choices follow the equipment available for this event', () => {
     const choices = ['backing', 'acoustic', 'band'];
@@ -29,6 +36,8 @@ test('Custom colours use per-surface contrast and reject invalid CSS', () => {
     const vars = themeVars(config);
     assert.equal(vars['--on-stage'], '#000000');
     assert.equal(vars['--on-ticket'], '#ffffff');
+    assert.equal(vars.colorScheme, 'dark');
+    assert.equal(themeVars({ theme: 'acoustic' }).colorScheme, 'light');
     assert.equal(foreground('#ffcf55'), '#000000');
     assert.equal(foreground('#211f1d'), '#ffffff');
     assert.deepEqual(palette({ theme: 'missing' }), palette({}));
