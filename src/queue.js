@@ -16,7 +16,24 @@ export const normalizeTrackUrl = (value) => {
 };
 
 export const isAcousticRequest = (request) =>
-    request.performanceStyle === 'acoustic' || request.backingTrack === 'none';
+    request.performanceStyle === 'acoustic' || (!request.performanceStyle && request.backingTrack === 'none');
+
+export const performanceLabel = (row) =>
+    row.performanceStyle === 'band' ? 'Full band' : isAcousticRequest(row) ? 'Acoustic / a cappella' : 'Vocals';
+
+export const trackLabel = (row) =>
+    ({ none: 'No backing track', original: 'Original with vocals' })[row.backingTrack] || 'Karaoke';
+
+export const stageModes = {
+    all: 'Karaoke, acoustic & full band',
+    acoustic: 'Karaoke & acoustic',
+    karaoke: 'Karaoke only',
+};
+
+export const supportsStyle = (mode, style) =>
+    style === 'backing' ||
+    (style === 'acoustic' && (mode === 'acoustic' || mode === 'all')) ||
+    (style === 'band' && mode === 'all');
 
 export const moveInQueue = (queue, id, direction) => {
     const reordered = [...queue].sort(compareRequests);
@@ -38,16 +55,22 @@ export function cleanHandles(value = '') {
         .split(/[\s,;]+/)
         .map((word) => word.replace(/^@+/, ''))
         .filter(Boolean);
-    return [...new Set(handles.map((handle) => '@' + handle))].join(' ');
+    const unique = new Map();
+    for (const handle of handles) {
+        const key = handle.toLowerCase();
+        if (!unique.has(key)) unique.set(key, '@' + handle);
+    }
+    return [...unique.values()].join(' ');
 }
 
 export function youtubeLink(value) {
     const raw = normalizeTrackUrl(value);
-    if (!raw) return '';
+    if (!raw || raw.length > 2048) return '';
     try {
         const url = new URL(raw);
         if (
-            url.protocol === 'https:' &&
+            url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+            url.pathname !== '/' && url.pathname !== '/redirect' &&
             (url.hostname === 'youtu.be' ||
                 url.hostname === 'youtube.com' ||
                 url.hostname.endsWith('.youtube.com'))

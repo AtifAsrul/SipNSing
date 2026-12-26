@@ -1,270 +1,130 @@
-import { useState } from 'react';
-import { Mic2, AudioLines, ArrowUpRight, Music2 } from 'lucide-react';
-import { defaults, submitRequest, useEvent, useReceipt, useRequests } from '../event';
-import { cleanHandles } from '../queue';
-import './show.css';
+import { useEffect, useState } from 'react';
+import { ArrowUpRight, MicVocal, Music2, Clock3, Ticket } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { defaults, submitRequest, useEvent, useLineup, useReceipt } from '../event';
+import { themeVars, waitLabel } from '../theme';
+import { stageModes } from '../queue';
+import { Mast, Stage } from './Stage';
+import RequestForm from './RequestForm';
+import Hint from './Hint';
 
-function RequestForm({ event, onSent }) {
-    const [requestId] = useState(() => {
-        try { return sessionStorage.getItem('sip.draft.' + event) || crypto.randomUUID(); }
-        catch { return crypto.randomUUID(); }
-    });
-    const [acoustic, setAcoustic] = useState(false);
-    const [track, setTrack] = useState('karaoke');
-    const [busy, setBusy] = useState(false);
-    const [error, setError] = useState('');
-    async function submit(e) {
-        e.preventDefault();
-        if (busy) return;
-        const data = new FormData(e.currentTarget);
-        const value = (field) => String(data.get(field) || '').trim();
-        const fields = {
-            singerName: value('name'),
-            song: value('song'),
-            artist: value('artist'),
-            igHandle: cleanHandles(value('ig')),
-            performanceStyle: acoustic ? 'acoustic' : 'backing',
-            backingTrack: track,
-            technicalNeeds: acoustic ? value('notes') : null,
-        };
-        if (fields.igHandle.length > 160) {
-            setError('Use fewer Instagram handles so the list fits in 160 characters.');
-            return;
-        }
-        if (!fields.singerName || !fields.song || !fields.artist) {
-            setError('Enter a performer, song and artist.');
-            return;
-        }
-        setBusy(true);
-        setError('');
-        try {
-            const key = 'sip.draft.' + event;
-            const id = requestId;
-            try { sessionStorage.setItem(key, id); } catch { /* Reuse the in-memory ID. */ }
-            await submitRequest(event, id, fields);
-            try { localStorage.setItem('sip.receipt.' + event, id); } catch { /* The receipt is available for this visit. */ }
-            try { sessionStorage.removeItem(key); } catch { /* Storage is optional. */ }
-            onSent(id);
-        } catch (err) {
-            setError(
-                err.message === 'Signups have closed.'
-                    ? err.message
-                    : 'Could not confirm your request. Check your connection and retry.',
-            );
-        } finally {
-            setBusy(false);
-        }
-    }
-    return (
-        <form className="request-form" onSubmit={submit}>
-            <h2>Request a song</h2>
-            <label>
-                Performer name(s)
-                <input name="name" required maxLength={100} autoComplete="name" />
-            </label>
-            <div className="pair">
-                <label>
-                    Song title
-                    <input name="song" required maxLength={160} />
-                </label>
-                <label>
-                    Artist
-                    <input name="artist" required maxLength={120} />
-                </label>
-            </div>
-            <label>
-                Performance style
-                <select
-                    value={acoustic ? 'acoustic' : 'backing'}
-                    onChange={(e) => {
-                        const live = e.target.value === 'acoustic';
-                        setAcoustic(live);
-                        setTrack(live ? 'none' : 'karaoke');
-                    }}
-                >
-                    <option value="backing">Sing to a backing track</option>
-                    <option value="acoustic">Acoustic / a cappella</option>
-                </select>
-            </label>
-            <label>
-                Backing track
-                <select value={track} onChange={(e) => setTrack(e.target.value)}>
-                    {acoustic && <option value="none">No track</option>}
-                    <option value="karaoke">Karaoke · instrumental</option>
-                    <option value="original">Original · with vocals</option>
-                </select>
-            </label>
-            {acoustic && (
-                <label>
-                    Stage setup (optional)
-                    <input name="notes" maxLength={500} placeholder="Two microphones and a guitar input" />
-                    <small>Setup notes are visible with approved requests.</small>
-                </label>
-            )}
-            <label>
-                Instagram (optional)
-                <input name="ig" maxLength={160} placeholder="@handle" />
-                <small>Available with the public lineup and to the event team for tagging.</small>
-            </label>
-            {error && <p role="alert">{error}</p>}
-            <button className="cta" disabled={busy}>
-                {busy ? 'Sending…' : 'Send song request'} <ArrowUpRight size={18} />
-            </button>
-        </form>
-    );
+function stored(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
 }
-function Lineup({ config, settingsState }) {
-    const { eventId, signupsOpen, title, society, theme } = config;
-    const feed = useRequests(eventId, ['queued', 'playing']);
-    const [receiptId, setReceipt] = useState(() => {
-        try {
-            return localStorage.getItem('sip.receipt.' + eventId);
-        } catch {
-            return null;
-        }
-    });
+function RequestTicket({ config, ready, receiptId, position, onSent }) {
+    const { eventId, signupsOpen, signupsPaused, stageMode } = config;
     const receipt = useReceipt(eventId, receiptId);
-    const [showForm, setShowForm] = useState(false);
-    const ready = settingsState === 'ready';
+    const [draft, setDraft] = useState(null);
+    const open = ready && signupsOpen && !signupsPaused;
+    const status = receipt.data?.status;
+    const receiptText = {
+        pending: 'Waiting for host approval',
+        queued: position ? 'Number ' + position + ' in line' : 'Approved',
+        playing: 'You’re on stage',
+        completed: 'Performance complete',
+        skipped: 'On hold · check with registration',
+        rejected: 'Request declined · see registration',
+    };
+    const key = 'sip.draft.' + eventId;
+    function start() {
+        let id;
+        try { id = sessionStorage.getItem(key); } catch { /* Storage is optional. */ }
+        setDraft(id || crypto.randomUUID());
+    }
+    async function save(fields) {
+        try { sessionStorage.setItem(key, draft); } catch { /* Keep this visit's ID. */ }
+        await submitRequest(eventId, draft, fields);
+        try { sessionStorage.removeItem(key); } catch { /* Storage is optional. */ }
+        onSent(draft);
+        setDraft(null);
+    }
+    return <aside className={'join' + (draft ? ' filling' : '')}>
+        {receipt.data && <div className="receipt" role="status">
+            <span><Ticket size={18} /> Your latest request</span>
+            <strong>{receipt.data.song}</strong>
+            <p>{receiptText[status] || status}{receipt.state === 'cached' && ' · Reconnecting…'}</p>
+        </div>}
+        {receiptId && receipt.state === 'error' && <p role="status">Couldn’t load your latest request.</p>}
+        {!open && <div role="status">
+            <h2>{!ready ? 'Checking signups…' : signupsPaused ? 'Signups paused' : 'Signups closed'}</h2>
+            <p>{!ready ? 'Waiting for a connection.' : signupsPaused ? 'Stay here. The form will reopen when registration resumes.' : 'We’re wrapping up. The current lineup will keep playing.'}</p>
+        </div>}
+        {draft ? <>
+            <h2>Request a song</h2>
+            <RequestForm mode={stageMode} save={save} disabled={!open} submitLabel="Send request"
+                cancel={() => { setDraft(null); }} />
+        </> : open && <>
+            {!receipt.data && <div className="join-copy">
+                <MicVocal size={30} />
+                <div><h2>Take the mic</h2><p>{stageModes[stageMode] || stageModes.all}</p></div>
+            </div>}
+            <button className="cta" onClick={start}>{receipt.data ? 'Request another song' : 'Request a song'} <ArrowUpRight size={21} /></button>
+        </>}
+    </aside>;
+}
+
+function Lineup({ config, settingsState }) {
+    const { eventId, minutesPerSong = 5 } = config;
+    const feed = useLineup(eventId);
+    const key = 'sip.receipt.' + eventId;
+    const [receiptId, setReceipt] = useState(() => stored(key));
     const rows = feed.data || [];
     const playing = rows.find((r) => r.status === 'playing');
     const queue = rows.filter((r) => r.status === 'queued');
     const position = queue.findIndex((r) => r.id === receiptId) + 1;
-    const state =
-        feed.state === 'error'
-            ? 'Lineup unavailable'
-            : feed.state === 'loading'
-              ? 'Loading lineup…'
-              : feed.state === 'cached'
-                ? 'Reconnecting…'
-                : '';
-    const status = receipt.data?.status;
-    const receiptText = {
-        pending: 'Awaiting host approval',
-        queued: position ? 'Number ' + position + ' in line' : 'Approved',
-        playing: 'You’re on stage',
-        completed: 'Performance complete',
-        skipped: 'On hold · check with the host',
-        rejected: 'Request declined',
-    };
-    return (
-        <div className={'show theme-' + theme}>
-            <main className="show-shell">
-                <header className="mast">
-                    {society === defaults.society && <img src="/logo.png" alt="" />}
-                    <div>
-                        <small>{society}</small>
-                        <h1>{title}</h1>
+    const state = { error: 'Lineup unavailable', loading: 'Loading lineup…', cached: 'Reconnecting…' }[feed.state];
+    const ready = settingsState === 'ready';
+    return <div className="show" style={themeVars(config)}>
+        <main className="show-shell">
+            <Mast config={config} ready={ready} />
+            <Stage playing={playing} state={state} artwork={config.artwork} />
+            {config.notice && <p className="event-notice">{config.notice}</p>}
+            <div className="show-grid">
+                <RequestTicket config={config} ready={ready} receiptId={receiptId} position={position} onSent={(id) => {
+                    try { localStorage.setItem(key, id); } catch { /* Receipt remains available until reload. */ }
+                    setReceipt(id);
+                }} />
+                <section className="setlist">
+                    <div className="section-head">
+                        <h2>Up next</h2>
+                        <span>{queue.length} in line</span>
+                        {!!minutesPerSong && queue.length > 0 && <Hint label="How long is the wait?">
+                            We allow about {minutesPerSong} minutes per song, including the current act. Keep an eye on the order in case it changes.
+                        </Hint>}
                     </div>
-                    <span className="door">
-                        {ready ? (signupsOpen ? 'Signups open' : 'Signups closed') : 'Connecting…'}
-                    </span>
-                </header>
-                <section className="stage">
-                    <div className="record" aria-hidden="true">
-                        <i />
-                    </div>
-                    <div className="stage-copy">
-                        <span className="kicker">
-                            <AudioLines size={17} /> On stage
-                        </span>
-                        <h2>{playing?.song || state || 'Between acts'}</h2>
-                        <p>{playing ? playing.singerName + ' · ' + playing.artist : 'Live lineup'}</p>
-                    </div>
+                    {state && <p role="status">{state}</p>}
+                    <ol>
+                        {queue.map((row, i) => <li className="line-row" key={row.id} data-own={receiptId === row.id}>
+                            <b>{String(i + 1).padStart(2, '0')}</b>
+                            <div><strong>{row.song}</strong><p>{row.singerName} · {row.artist}</p></div>
+                            <small>{row.id === receiptId && <em>You</em>}{waitLabel(i, playing, minutesPerSong)}</small>
+                        </li>)}
+                    </ol>
+                    {!state && !queue.length && <p className="empty"><Music2 size={20} />No one is waiting yet.</p>}
+                    {!!minutesPerSong && queue.length > 0 && <small className="estimate"><Clock3 size={15} />
+                        About {queue.length * minutesPerSong} minutes of songs in line
+                    </small>}
                 </section>
-                <div className="show-grid">
-                    <section className="setlist">
-                        <div className="section-head">
-                            <h2>Up next</h2>
-                            <small>{queue.length} in line</small>
-                        </div>
-                        {state && <p role="status">{state}</p>}
-                        {queue.map((row, i) => (
-                            <div className="line-row" key={row.id}>
-                                <b>{String(i + 1).padStart(2, '0')}</b>
-                                <div>
-                                    <strong>{row.song}</strong>
-                                    <p>
-                                        {row.singerName} · {row.artist}
-                                    </p>
-                                </div>
-                                <small>
-                                    {row.id === receiptId && 'You · '}
-                                    {i || playing ? '~' + (i + (playing ? 1 : 0)) * 5 + ' min' : 'Next up'}
-                                </small>
-                            </div>
-                        ))}
-                        {!state && !queue.length && <p>No one is waiting.</p>}
-                        {queue.length > 0 && (
-                            <small className="estimate">
-                                About {queue.length * 5} minutes of songs in line
-                            </small>
-                        )}
-                    </section>
-                    <aside className="join">
-                        {receipt.data && (
-                            <div className="receipt" role="status">
-                                <small>Your latest request</small>
-                                <strong>{receipt.data.song}</strong>
-                                <p>{receiptText[status] || status}</p>
-                            </div>
-                        )}
-                        {receiptId && receipt.state === 'error' && (
-                            <p role="status">Your receipt is unavailable. Check your connection.</p>
-                        )}
-                        {ready && signupsOpen ? (
-                            showForm ? (
-                                <RequestForm
-                                    event={eventId}
-                                    onSent={(id) => {
-                                        setReceipt(id);
-                                        setShowForm(false);
-                                    }}
-                                />
-                            ) : (
-                                <>
-                                    <Mic2 size={26} />
-                                    <h2>Your turn at the mic</h2>
-                                    <button className="cta" onClick={() => setShowForm(true)}>
-                                        Request a song <ArrowUpRight size={18} />
-                                    </button>
-                                </>
-                            )
-                        ) : (
-                            <>
-                                <Music2 />
-                                <h2>
-                                    {ready
-                                        ? 'Signups are closed'
-                                        : settingsState === 'error'
-                                          ? 'Signups unavailable'
-                                          : 'Checking signups…'}
-                                </h2>
-                                <p>
-                                    {ready
-                                        ? 'The host is finishing the lineup.'
-                                        : 'Reconnect to request a song.'}
-                                </p>
-                            </>
-                        )}
-                    </aside>
-                </div>
-                <footer>
-                    <a href="/admin">Host desk</a>
-                    <a href="/marketing">Marketing</a>
-                    <a href="https://instagram.com/tip_.ziz">Made by tip_.ziz</a>
-                </footer>
-            </main>
-        </div>
-    );
+            </div>
+            <footer>
+                <Link to="/admin">Registration</Link>
+                <Link to="/tech">Tech</Link>
+                <Link to="/marketing">Emcee &amp; social</Link>
+                <a href="https://instagram.com/tip_.ziz">Made by tip_.ziz</a>
+            </footer>
+        </main>
+    </div>;
 }
+
 export default function PublicView() {
     const settings = useEvent();
-    return (
-        <Lineup
-            key={settings.data?.eventId || defaults.eventId}
-            config={settings.data || defaults}
-            settingsState={settings.state}
-        />
-    );
+    const title = settings.data?.title;
+    useEffect(() => {
+        document.title = title || defaults.title;
+        return () => { document.title = defaults.title; };
+    }, [title]);
+    if (!settings.data) return <main className="show"><div className="show-shell" role="status">
+        {settings.state === 'error' ? 'Event unavailable. Check your connection and refresh.' : 'Opening the lineup…'}
+    </div></main>;
+    return <Lineup key={settings.data.eventId} config={settings.data} settingsState={settings.state} />;
 }

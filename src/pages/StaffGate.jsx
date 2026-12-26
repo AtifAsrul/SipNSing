@@ -1,82 +1,68 @@
-import { useEffect, useState } from 'react';
-import {
-    getAuth,
-    GoogleAuthProvider,
-    onAuthStateChanged,
-    signInWithPopup,
-    signOut,
-    connectAuthEmulator,
-} from 'firebase/auth';
-import { doc, onSnapshot } from 'firebase/firestore';
-import { db, emulator } from '../firebase';
+import { useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { ArrowLeft, LogOut } from 'lucide-react';
+import { pinEnabled, useStaffSession } from '../staffSession';
 
-const auth = getAuth(db.app);
-if (emulator) connectAuthEmulator(auth, 'http://127.0.0.1:9197', { disableWarnings: true });
 export default function StaffGate({ hostOnly = false, children }) {
-    const [session, setSession] = useState({ loading: true });
+    const { user, role, loading, login, logout, error: authError } = useStaffSession();
     const [error, setError] = useState('');
-    useEffect(() => {
-        let stopRole;
-        const stopAuth = onAuthStateChanged(auth, (user) => {
-            stopRole?.();
-            if (!user?.emailVerified) {
-                setSession({ user });
-                return;
-            }
-            setSession({ loading: true, user });
-            stopRole = onSnapshot(
-                doc(db, 'staff', user.email),
-                (snapshot) => {
-                    setSession({ user, role: snapshot.data()?.role });
-                },
-                () => setSession({ user, role: null }),
-            );
-        });
-        return () => {
-            stopRole?.();
-            stopAuth();
-        };
-    }, []);
-    const allowed = session.role === 'host' || (!hostOnly && session.role === 'marketing');
-    async function authenticate() {
+    const [busy, setBusy] = useState(false);
+    const { pathname } = useLocation();
+    const title = { '/admin': 'Registration', '/marketing': 'Emcee & social', '/tech': 'Front of house' }[pathname];
+    const allowed = role === 'host' || (!hostOnly && role === 'marketing');
+    async function authenticate(pin) {
+        if (busy) return;
         setError('');
+        setBusy(true);
         try {
-            if (session.user) await signOut(auth);
-            else await signInWithPopup(auth, new GoogleAuthProvider());
+            if (user) await logout();
+            else await login(pin);
         } catch {
-            setError('Sign-in could not finish. Allow pop-ups and try again.');
+            setError(user ? 'Sign out failed. Please try again.' : pin !== undefined
+                ? 'Check the PIN and your connection, then try again.'
+                : 'Google sign-in failed. Allow pop-ups and try again.');
+        } finally {
+            setBusy(false);
         }
     }
     return (
         <div className="desk">
             <main className="desk-shell">
-                <nav className="toolbar">
-                    <a href="/">Public lineup</a>
-                    {session.role === 'host' && (
-                        <>
-                            <a href="/admin">Host desk</a>
-                            <a href="/marketing">Marketing</a>
-                        </>
-                    )}
-                    {session.user && <button onClick={authenticate}>Sign out</button>}
+                <nav className="desk-nav" aria-label="Staff desks">
+                    <Link to="/"><ArrowLeft size={16} /> Public lineup</Link>
+                    {role === 'host' && <>
+                        <NavLink to="/admin">Registration</NavLink>
+                        <NavLink to="/tech">Tech</NavLink>
+                        <NavLink to="/marketing">Emcee &amp; social</NavLink>
+                    </>}
+                    {user && <button disabled={busy} onClick={() => authenticate()}><LogOut size={16} /> Sign out</button>}
                 </nav>
-                {allowed ? (
-                    children
-                ) : (
-                    <section className="desk-panel">
-                        <h1>{hostOnly ? 'Host desk' : 'Marketing desk'}</h1>
-                        {session.loading ? (
-                            <p role="status">Checking staff access…</p>
-                        ) : session.user ? (
-                            <p>This account needs an assigned staff role. Sign out to switch accounts.</p>
-                        ) : (
-                            <button className="primary" onClick={authenticate}>
+                {(error || authError) && <p role="alert">{error || authError}</p>}
+                {allowed ? children : (
+                    <section className="desk-panel signin">
+                        <small>Staff access</small>
+                        <h1>{title}</h1>
+                        {loading ? <p role="status">Checking access…</p> : user ? (
+                            <>
+                                <p>This account doesn’t have access to this desk. Sign out to switch accounts.</p>
+                                {role === 'marketing' && <Link to="/marketing">Go to Emcee &amp; social</Link>}
+                            </>
+                        ) : <>
+                            {!import.meta.env.SIP_DEMO && <button className="primary" disabled={busy} onClick={() => authenticate()}>
                                 Sign in with Google
-                            </button>
-                        )}
+                            </button>}
+                            {pinEnabled && <form className="form-stack" onSubmit={(e) => {
+                                e.preventDefault();
+                                authenticate(new FormData(e.currentTarget).get('pin'));
+                            }}>
+                                <label>{import.meta.env.SIP_DEMO ? 'Preview PIN · 2468' : 'Shared staff PIN'}
+                                    <input name="pin" type="password" required autoComplete="current-password" />
+                                </label>
+                                <button className="primary" disabled={busy}>Unlock desk</button>
+                            </form>}
+                        </>}
                     </section>
                 )}
-                {error && <p role="alert">{error}</p>}
             </main>
         </div>
     );

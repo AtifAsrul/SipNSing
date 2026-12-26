@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
-import { onSnapshot, query, where } from 'firebase/firestore';
+import { limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { compareRequests } from './queue';
 import { defaults, eventStore } from './eventStore';
 export { defaults } from './eventStore';
-export const { configRef, requestsRef, requestRef, submitRequest, updateEvent, nextEvent, changeRequest } =
-    eventStore(db);
+export const {
+    configRef, requestsRef, requestRef, lineupRef, receiptRef, submitRequest, syncLineup,
+    updateEvent, nextEvent, changeRequest,
+} = eventStore(db);
 function useFeed(key, subscribe) {
     const [feed, setFeed] = useState(null);
     useEffect(() => {
@@ -38,24 +40,41 @@ export function useEvent() {
         ),
     );
 }
-export function useRequests(event, statuses) {
-    return useFeed(event && [event, ...statuses].join('/'), (next, fail) =>
+function useRows(key, buildQuery, compare) {
+    return useFeed(key, (next, fail) =>
         onSnapshot(
-            query(requestsRef(event), where('status', 'in', statuses)),
+            buildQuery(),
             { includeMetadataChanges: true },
-            (snap) =>
-                next(
-                    snap.docs.map((item) => ({ ...item.data(), id: item.id })).sort(compareRequests),
-                    snap.metadata.fromCache,
-                ),
+            (snap) => {
+                const rows = snap.docs.map((item) => ({ ...item.data(), id: item.id }));
+                next(compare ? rows.sort(compare) : rows, snap.metadata.fromCache);
+            },
             fail,
         ),
+    );
+}
+export function useRequests(event, statuses) {
+    return useRows(
+        event && [event, ...statuses].join('/'),
+        () => query(requestsRef(event), where('status', 'in', statuses)),
+        compareRequests,
+    );
+}
+export function useRecent(event) {
+    return useRows(event, () => query(requestsRef(event), orderBy('completedAt', 'desc'), limit(3)));
+}
+export function useLineup(event) {
+    return useRows(
+        event,
+        () => query(lineupRef(event), where('status', 'in', ['queued', 'playing'])),
+        compareRequests,
     );
 }
 export function useReceipt(event, id) {
     return useFeed(event && id && event + '/' + id, (next, fail) =>
         onSnapshot(
-            requestRef(event, id),
+            receiptRef(event, id),
+            { includeMetadataChanges: true },
             (snap) => next(snap.exists() ? snap.data() : null, snap.metadata.fromCache),
             fail,
         ),

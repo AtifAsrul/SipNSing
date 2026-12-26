@@ -1,60 +1,36 @@
-import { useState } from 'react';
-import { changeRequest, nextEvent, updateEvent, useEvent, useRequests } from '../event';
-import { getQueueOrder, getYoutubeSearchUrl, isAcousticRequest, youtubeLink } from '../queue';
-import History from './History';
+import { lazy, Suspense, useState } from 'react';
+import { ArrowDown, ArrowUp, ArrowUpRight, Pause, Plus, QrCode } from 'lucide-react';
+import { changeRequest, submitRequest, updateEvent, useEvent, useRequests } from '../event';
+import { getQueueOrder, performanceLabel, trackLabel, youtubeLink } from '../queue';
+import RequestForm from './RequestForm';
+import Hint from './Hint';
+import './registration.css';
 
-function Editor({ row, approve, save, cancel }) {
-    const [error, setError] = useState('');
-    function submit(e) {
-        e.preventDefault();
-        const form = new FormData(e.currentTarget);
-        const field = (name) => String(form.get(name) || '').trim();
-        const raw = field('url');
-        const url = youtubeLink(raw);
-        if (raw && raw.toLowerCase() !== 'none' && !url) {
-            setError('Enter a secure YouTube link or leave it blank for no backing track.');
-            return;
-        }
-        if (!approve && (!field('song') || !field('artist'))) {
-            setError('Enter a song and artist.');
-            return;
-        }
-        save(
-            approve ? { url } : { fields: { song: field('song'), artist: field('artist'), youtubeUrl: url } },
-        );
+const History = lazy(() => import('./History'));
+const EventSetup = lazy(() => import('./EventSetup'));
+const Share = lazy(() => import('./Share'));
+
+function SignupControls({ config, run }) {
+    const paused = config.signupsPaused;
+    const open = config.signupsOpen && !paused;
+    function change(state) {
+        if (state === 'closed' && !confirm('Close new requests for the night? Existing requests and the lineup will keep running.')) return;
+        run(() => updateEvent(config.eventId, { signupsOpen: state === 'open', signupsPaused: state === 'paused' }),
+            'Signups ' + state + '.', { keepEditor: true });
     }
-    return (
-        <form className="form-stack" onSubmit={submit}>
-            {!approve && (
-                <div className="pair">
-                    <label>
-                        Song
-                        <input name="song" required maxLength={160} defaultValue={row.song} />
-                    </label>
-                    <label>
-                        Artist
-                        <input name="artist" required maxLength={120} defaultValue={row.artist} />
-                    </label>
-                </div>
-            )}
-            <label>
-                Backing track URL (optional)
-                <input
-                    name="url"
-                    defaultValue={youtubeLink(row.youtubeUrl)}
-                    placeholder="Leave blank for no track"
-                />
-            </label>
-            {error && <p role="alert">{error}</p>}
-            <div className="actions">
-                <button className="primary">{approve ? 'Approve at end of lineup' : 'Save edits'}</button>
-                <button type="button" onClick={cancel}>
-                    Cancel
-                </button>
-            </div>
-        </form>
-    );
+    return <section className="signup-bar" data-open={open}>
+        <div className="field-head">
+            <strong>Signups {paused ? 'paused' : open ? 'open' : 'closed'}</strong>
+            <Hint label="Controlling signups">Pause for a break or close when wrapping up. Both stop new requests at registration and on phones. You can still work through the lineup and reopen at any time.</Hint>
+        </div>
+        <div className="actions">
+            {open ? <button onClick={() => change('paused')}><Pause size={15} />Pause</button>
+                : <button className="primary" onClick={() => change('open')}>{paused ? 'Resume' : 'Reopen signups'}</button>}
+            {(open || paused) && <button onClick={() => change('closed')}>Close signups</button>}
+        </div>
+    </section>;
 }
+
 function Desk({ config, ready }) {
     const event = config.eventId;
     const [tab, setTab] = useState('Live');
@@ -65,295 +41,150 @@ function Desk({ config, ready }) {
     const rows = feed.data || [];
     const queue = rows.filter((r) => r.status === 'queued');
     const current = rows.find((r) => r.status === 'playing');
-    async function run(work, success) {
+    const pending = rows.filter((r) => r.status === 'pending');
+    const held = rows.filter((r) => r.status === 'skipped');
+    const open = config.signupsOpen && !config.signupsPaused;
+    const hasEditor = !!editor;
+    async function run(work, success, { keepEditor = false } = {}) {
         if (busy) return;
         setBusy(true);
         setMessage('');
         try {
             await work();
             setMessage(success);
-            setEditor(null);
+            if (!keepEditor) setEditor(null);
         } catch (err) {
-            setMessage(
-                err.code ? 'Could not save. Check your access and connection, then retry.' : err.message,
-            );
+            setMessage(err.code ? 'Could not save. Check access and connection, then retry.' : err.message);
         } finally {
             setBusy(false);
         }
     }
     function act(row, action, options, success) {
-        run(
-            () =>
-                changeRequest(event, row, action, {
-                    playing: current?.id || null,
-                    tail: queue.length ? getQueueOrder(queue.at(-1)) : 0,
-                    ...options,
-                }),
-            success,
-        );
+        return run(() => changeRequest(event, row, action, {
+            playing: current?.id || null,
+            tail: queue.length ? getQueueOrder(queue.at(-1)) : 0,
+            ...options,
+        }), success);
     }
     function rowCard(row, index) {
         const url = youtubeLink(row.youtubeUrl);
-        const editing = editor?.id === row.id;
-        return (
-            <article className="desk-row" key={row.id}>
-                <h3>
-                    {row.status === 'queued' && index + 1 + '. '}
-                    {row.song}
-                </h3>
-                <p>
-                    {row.singerName} · {row.artist}
-                </p>
-                <small>
-                    {isAcousticRequest(row) ? 'Acoustic' : 'Backing track'} · {row.backingTrack || 'karaoke'}
-                    {row.technicalNeeds && ' · ' + row.technicalNeeds}
-                </small>
-                {editing ? (
-                    <Editor
-                        key={editor.mode}
-                        row={row}
-                        approve={editor.mode === 'approve'}
-                        cancel={() => setEditor(null)}
-                        save={(options) => act(row, editor.mode, options, 'Saved ' + row.song + '.')}
-                    />
-                ) : (
-                    <div className="actions">
-                        {row.status === 'pending' && (
-                            <>
-                                <button
-                                    className="primary"
-                                    onClick={() => setEditor({ id: row.id, mode: 'approve' })}
-                                >
-                                    Review &amp; approve
-                                </button>
-                                <a href={getYoutubeSearchUrl(row)} target="_blank" rel="noreferrer">
-                                    Find track
-                                </a>
-                            </>
-                        )}
-                        {row.status === 'queued' && (
-                            <>
-                                <button
-                                    className="primary"
-                                    onClick={() => act(row, 'start', {}, 'On stage · ' + row.song)}
-                                >
-                                    Start act
-                                </button>
-                                <button
-                                    disabled={!index}
-                                    aria-label={'Move ' + row.song + ' up'}
-                                    onClick={() => act(row, 'move', { other: queue[index - 1] }, 'Moved up.')}
-                                >
-                                    ↑ Up
-                                </button>
-                                <button
-                                    disabled={index === queue.length - 1}
-                                    aria-label={'Move ' + row.song + ' down'}
-                                    onClick={() =>
-                                        act(row, 'move', { other: queue[index + 1] }, 'Moved down.')
-                                    }
-                                >
-                                    ↓ Down
-                                </button>
-                                <button onClick={() => act(row, 'skip', {}, 'Act placed on hold.')}>
-                                    Hold
-                                </button>
-                            </>
-                        )}
-                        {row.status === 'skipped' && (
-                            <button
-                                onClick={() => act(row, 'restore', {}, 'Returned to the end of the lineup.')}
-                            >
-                                Return to lineup
-                            </button>
-                        )}
-                        <button onClick={() => setEditor({ id: row.id, mode: 'edit' })}>Edit</button>
-                        {url && (
-                            <a href={url} target="_blank" rel="noreferrer">
-                                Open track ↗
-                            </a>
-                        )}
-                        {row.status !== 'playing' && (
-                            <button
-                                className="danger"
-                                onClick={() => {
-                                    if (confirm('Decline “' + row.song + '”?'))
-                                        act(row, 'reject', {}, 'Request declined.');
-                                }}
-                            >
-                                Decline
-                            </button>
-                        )}
-                    </div>
-                )}
-            </article>
-        );
-    }
-    function createEvent(e) {
-        e.preventDefault();
-        const data = new FormData(e.currentTarget);
-        const title = String(data.get('title')).trim(),
-            society = String(data.get('society')).trim();
-        if (!title || !society) {
-            setMessage('Enter an event name and society.');
-            return;
-        }
-        if (confirm('Archive this lineup and open signups for “' + title + '”?'))
-            run(() => nextEvent(event, title, society), 'New event opened.');
-    }
-    return (
-        <>
-            <header className="desk-title">
-                <small>{config.society}</small>
-                <h1>Host desk</h1>
-                <p>{config.title}</p>
-            </header>
-            <fieldset disabled={busy || !ready}>
-                <section className="desk-panel switch-box">
-                    <div>
-                        <h2>{config.signupsOpen ? 'Signups open' : 'Signups closed'}</h2>
-                        <p>Existing requests stay in the lineup.</p>
-                    </div>
-                    <button
-                        className="primary"
-                        onClick={() => {
-                            if (
-                                config.signupsOpen &&
-                                !confirm('Close signups now? The current lineup will keep running.')
-                            )
-                                return;
-                            run(
-                                () => updateEvent(event, { signupsOpen: !config.signupsOpen }),
-                                config.signupsOpen ? 'Signups closed.' : 'Signups reopened.',
-                            );
-                        }}
-                    >
-                        {config.signupsOpen ? 'Close signups' : 'Reopen signups'}
-                    </button>
-                </section>
-            </fieldset>
-            <div role="status" aria-live="polite">
-                {busy ? 'Saving…' : message}
+        const queued = row.status === 'queued';
+        const editing = editor?.row?.id === row.id && editor.row.status === row.status;
+        return <article className="desk-row" key={row.id}>
+            <div className="song-line">
+                {queued && <b>{String(index + 1).padStart(2, '0')}</b>}
+                <div><h3>{row.song}</h3><p>{row.singerName} · {row.artist}</p></div>
+                {queued && !editing && <div className="actions">
+                    <button disabled={!index || hasEditor} aria-label={'Move ' + row.song + ' up'}
+                        onClick={() => act(row, 'move', { other: queue[index - 1] }, 'Moved up.')}><ArrowUp size={17} /></button>
+                    <button disabled={index === queue.length - 1 || hasEditor} aria-label={'Move ' + row.song + ' down'}
+                        onClick={() => act(row, 'move', { other: queue[index + 1] }, 'Moved down.')}><ArrowDown size={17} /></button>
+                </div>}
             </div>
-            <nav className="toolbar">
-                {['Live', 'History', 'Event setup'].map((t) => (
-                    <button
-                        key={t}
-                        aria-pressed={t === tab}
-                        onClick={() => {
-                            setEditor(null);
-                            setTab(t);
-                        }}
-                    >
-                        {t}
-                    </button>
-                ))}
-            </nav>
+            <small>{performanceLabel(row)} · {trackLabel(row)}
+                {row.technicalNeeds && ' · ' + row.technicalNeeds}
+            </small>
+            {url && <a className="search-track" href={url} target="_blank" rel="noreferrer">
+                Open track <ArrowUpRight size={15} />
+            </a>}
+            {editing ? <RequestForm key={editor.mode} staff row={editor.row} mode={config.stageMode}
+                cancel={() => setEditor(null)}
+                submitLabel={editor.mode === 'approve' ? 'Approve at end of lineup' : 'Save edits'}
+                save={(fields) => act(editor.row, editor.mode, { fields }, 'Saved ' + fields.song + '.')} />
+                : <fieldset className="actions" disabled={hasEditor}>
+                    {row.status === 'pending' && <button className="primary" onClick={() => setEditor({ row, mode: 'approve' })}>
+                        Review &amp; approve
+                    </button>}
+                    {queued && <>
+                        <button className="primary" onClick={() => {
+                            if (current && !confirm('Finish “' + current.song + '” and start “' + row.song + '”?')) return;
+                            act(row, 'start', {}, 'On stage · ' + row.song);
+                        }}>Start act</button>
+                        <button onClick={() => act(row, 'skip', {}, 'Act placed on hold.')}>Hold</button>
+                    </>}
+                    {row.status === 'skipped' && <button onClick={() => act(row, 'restore', {}, 'Returned to the end of the lineup.')}>
+                        Return to lineup
+                    </button>}
+                    <button onClick={() => setEditor({ row, mode: 'edit' })}>Edit</button>
+                    <button className="danger" onClick={() => {
+                        if (confirm('Decline “' + row.song + '” by ' + row.singerName + '?'))
+                            act(row, 'reject', {}, 'Request declined.');
+                    }}>Decline</button>
+                </fieldset>}
+        </article>;
+    }
+    function group(title, items) {
+        return <section className="desk-panel">
+            <h2>{title} <span>· {items.length}</span></h2>
+            {items.map(rowCard)}
+            {!items.length && feed.state === 'ready' && <p>{title === 'Requests' ? 'All caught up.' : 'No acts waiting.'}</p>}
+        </section>;
+    }
+    const connection = !ready ? 'Reconnecting to event…' : tab === 'Live' && {
+        error: 'Cannot load lineup. Check access and refresh.',
+        cached: 'Reconnecting to the stage…',
+        loading: 'Loading lineup…',
+    }[feed.state];
+    return <div className="registration">
+        <header className="desk-title">
+            <small>{config.title}</small>
+            <h1>Registration</h1>
+        </header>
+        <fieldset disabled={busy || !ready}>
+            <SignupControls config={config} run={run} />
+        </fieldset>
+        <nav className="toolbar" aria-label="Registration tools">
+            {['Live', 'History', 'Event setup', 'QR code'].map((t) => <button key={t}
+                disabled={busy} aria-pressed={t === tab} onClick={() => {
+                    if (tab === t || (editor && !confirm('Discard the open request form?'))) return;
+                    setEditor(null);
+                    setMessage('');
+                    setTab(t);
+                }}>{t === 'QR code' && <QrCode size={16} />}{t}</button>)}
+        </nav>
+        {(busy || connection || message) && <div className="desk-feedback" role="status">
+            {connection || (busy ? 'Saving…' : message)}
+            {message && !busy && !connection && <button aria-label="Dismiss" onClick={() => setMessage('')}>×</button>}
+        </div>}
+        <Suspense fallback={<p role="status">Loading…</p>}>
             {tab === 'History' && <History event={event} />}
-            {tab === 'Event setup' && (
-                <fieldset disabled={!ready || busy}>
-                    <section className="desk-panel">
-                        <h2>Appearance</h2>
-                        <label>
-                            Event theme
-                            <select
-                                value={config.theme}
-                                onChange={(e) =>
-                                    run(() => updateEvent(event, { theme: e.target.value }), 'Theme updated.')
-                                }
-                            >
-                                <option value="default">House lights</option>
-                                <option value="orange">Spooky</option>
-                                <option value="christmas">Holiday</option>
-                            </select>
-                        </label>
-                    </section>
-                    <section className="desk-panel">
-                        <h2>Start a new event</h2>
-                        <p>The current lineup and its requests will move into the event log.</p>
-                        <form className="form-stack" onSubmit={createEvent}>
-                            <label>
-                                Event name
-                                <input name="title" required maxLength={80} defaultValue={config.title} />
-                            </label>
-                            <label>
-                                Society
-                                <input name="society" required maxLength={80} defaultValue={config.society} />
-                            </label>
-                            <button>Archive and start new event</button>
-                        </form>
-                    </section>
-                </fieldset>
-            )}
-            {tab === 'Live' && (
-                <>
-                    {feed.state !== 'ready' && (
-                        <p role="status">
-                            {feed.state === 'error'
-                                ? 'Cannot load the lineup.'
-                                : feed.state === 'cached'
-                                  ? 'Reconnecting to the stage…'
-                                  : 'Loading lineup…'}
-                        </p>
-                    )}
-                    <fieldset disabled={busy || !ready || feed.state !== 'ready'}>
-                        <section className="hero">
-                            <small>ON STAGE</small>
-                            <h2>{current?.song || 'Between acts'}</h2>
-                            {current && (
-                                <>
-                                    <p>
-                                        {current.singerName} · {current.artist}
-                                    </p>
-                                    <div className="actions">
-                                        {youtubeLink(current.youtubeUrl) && (
-                                            <a
-                                                href={youtubeLink(current.youtubeUrl)}
-                                                target="_blank"
-                                                rel="noreferrer"
-                                            >
-                                                Open backing track ↗
-                                            </a>
-                                        )}
-                                        <button
-                                            onClick={() =>
-                                                act(current, 'finish', {}, 'Performance completed.')
-                                            }
-                                        >
-                                            Finish act
-                                        </button>
-                                    </div>
-                                </>
-                            )}
-                        </section>
-                        {[
-                            ['Pending requests', rows.filter((r) => r.status === 'pending')],
-                            ['Up next', queue],
-                            ['On hold', rows.filter((r) => r.status === 'skipped')],
-                        ].map(([title, group]) => (
-                            <section className="desk-panel" key={title}>
-                                <h2>
-                                    {title} · {group.length}
-                                </h2>
-                                {group.map(rowCard)}
-                                {!group.length && feed.state === 'ready' && <p>No acts here.</p>}
-                            </section>
-                        ))}
-                    </fieldset>
-                </>
-            )}
-        </>
-    );
+            {tab === 'QR code' && <Share />}
+            {tab === 'Event setup' && <fieldset disabled={!ready || busy}><EventSetup config={config} run={run} /></fieldset>}
+        </Suspense>
+        {tab === 'Live' && <fieldset disabled={busy || !ready || feed.state !== 'ready'}>
+            <section className="current-stage">
+                <div>
+                    <small>On stage</small>
+                    <h2>{current?.song || 'Between acts'}</h2>
+                    {current && <p>{current.singerName} · {current.artist}</p>}
+                </div>
+                {current && <div className="actions">
+                    {youtubeLink(current.youtubeUrl) && <a className="button" href={youtubeLink(current.youtubeUrl)} target="_blank" rel="noreferrer">
+                        Open track <ArrowUpRight size={15} />
+                    </a>}
+                    <button disabled={hasEditor} onClick={() => act(current, 'finish', {}, 'Performance completed.')}>Finish act</button>
+                </div>}
+            </section>
+            {editor?.mode === 'add' ? <section className="desk-panel">
+                <h2>Walk-in request</h2>
+                {!open && <p role="status">Signups must reopen before you can add this request.</p>}
+                <RequestForm staff mode={config.stageMode} disabled={!open} submitLabel="Add to requests"
+                    cancel={() => setEditor(null)}
+                    save={(fields) => run(() => submitRequest(event, editor.id, fields), 'Added ' + fields.song + ' for review.')} />
+            </section> : <button className="walk-in" disabled={!open || hasEditor}
+                onClick={() => setEditor({ mode: 'add', id: crypto.randomUUID() })}><Plus size={18} />Add walk-in</button>}
+            {editor?.row && !rows.some((r) => r.id === editor.row.id && r.status === editor.row.status) &&
+                <div className="notice">This request changed at another desk. <button onClick={() => setEditor(null)}>Close editor</button></div>}
+            <div className="desk-columns">
+                <div>{group('Requests', pending)}{held.length > 0 && group('On hold', held)}</div>
+                <div>{group('Up next', queue)}</div>
+            </div>
+        </fieldset>}
+    </div>;
 }
+
 export default function AdminDashboard() {
     const settings = useEvent();
-    if (!settings.data)
-        return (
-            <p role="status">
-                {settings.state === 'error'
-                    ? 'Event unavailable. Check your connection.'
-                    : 'Loading host desk…'}
-            </p>
-        );
+    if (!settings.data) return <p role="status">{settings.state === 'error' ? 'Event unavailable. Check your connection.' : 'Loading registration…'}</p>;
     return <Desk key={settings.data.eventId} config={settings.data} ready={settings.state === 'ready'} />;
 }

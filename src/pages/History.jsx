@@ -1,8 +1,111 @@
 import { useEffect, useState } from 'react';
-import { collection, getDocs, query, orderBy, limit, startAfter } from 'firebase/firestore';
-import { db } from '../firebase';
-import { requestsRef } from '../event';
+import { AtSign, Check, Copy, Search } from 'lucide-react';
+import { listArchives, getHistoryPage } from '../staffHistory';
 import { cleanHandles } from '../queue';
+import './marketing.css';
+
+const statusNames = {
+    playing: 'On stage',
+    queued: 'In line',
+    completed: 'Played',
+    skipped: 'On hold',
+    pending: 'Awaiting approval',
+    rejected: 'Declined',
+};
+const asDate = (value) => value?.toDate?.() ?? new Date(value);
+
+export function PerformerSearch({ rows, children, paged = false }) {
+    const [queryText, setQueryText] = useState('');
+    const term = queryText.trim().toLowerCase();
+    const terms = term.split(/\s+/);
+    const matches = !term ? rows : rows.filter((row) => {
+        const text = [row.singerName, row.song, row.artist, cleanHandles(row.igHandle || '')]
+            .join(' ')
+            .toLowerCase();
+        return terms.every((part) => text.includes(part));
+    });
+    return (
+        <>
+            <label className="credits-search">
+                <Search size={18} aria-hidden="true" />
+                <input
+                    type="search"
+                    aria-label={paged ? 'Search loaded requests' : 'Search performers, songs, artists or handles'}
+                    placeholder={paged ? 'Search loaded requests' : 'Singer, song or @handle'}
+                    value={queryText}
+                    onChange={(e) => setQueryText(e.target.value)}
+                />
+            </label>
+            {term && !matches.length ? (
+                <p role="status">{paged ? 'No matches in the loaded requests.' : 'No matching performers.'}</p>
+            ) : (
+                children(matches)
+            )}
+        </>
+    );
+}
+
+export function Performer({ row, label, tone, showTime = false }) {
+    const [copied, setCopied] = useState('');
+    const [manual, setManual] = useState('');
+    const time = showTime && (row.completedAt || row.createdAt);
+    const handles = cleanHandles(row.igHandle || '');
+    const caption = [row.singerName, row.song + ' — ' + row.artist, handles].filter(Boolean).join('\n');
+    useEffect(() => {
+        if (!copied) return;
+        const timeout = setTimeout(() => setCopied(''), 2000);
+        return () => clearTimeout(timeout);
+    }, [copied]);
+    async function copy(text) {
+        setManual('');
+        try {
+            await navigator.clipboard.writeText(text);
+            setCopied(text);
+        } catch {
+            setCopied('');
+            setManual(text);
+        }
+    }
+    return (
+        <article className="credit" data-tone={tone}>
+            <div className="credit-info">
+                <small>
+                    {label || statusNames[row.status] || row.status}
+                    {time && (row.completedAt ? ' · ' : ' · Requested ') +
+                        asDate(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </small>
+                <h3>{row.singerName}</h3>
+                <p>{row.song} — {row.artist}</p>
+                {handles && <p className="credit-ig">{handles}</p>}
+            </div>
+            <div className="actions" aria-live="polite">
+                {handles && (
+                    <button type="button" onClick={() => copy(handles)}>
+                        {copied === handles ? <Check size={16} /> : <AtSign size={16} />}
+                        {copied === handles ? 'IG copied' : 'Copy IG'}
+                    </button>
+                )}
+                <button type="button" onClick={() => copy(caption)}>
+                    {copied === caption ? <Check size={16} /> : <Copy size={16} />}
+                    {copied === caption ? 'Copied' : 'Copy caption'}
+                </button>
+            </div>
+            {manual && (manual === caption || manual === handles) && (
+                <label>
+                    Select and copy this text
+                    <textarea
+                        key={manual}
+                        rows={manual === caption ? 4 : 2}
+                        readOnly
+                        autoFocus
+                        value={manual}
+                        onFocus={(e) => e.target.select()}
+                    />
+                </label>
+            )}
+        </article>
+    );
+}
 
 export default function History({ event }) {
     const [archives, setArchives] = useState([]);
@@ -10,9 +113,9 @@ export default function History({ event }) {
     const [selected, setSelected] = useState(event);
     useEffect(() => {
         let live = true;
-        getDocs(query(collection(db, 'events'), orderBy('endedAt', 'desc')))
-            .then((snap) => {
-                if (live) setArchives(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+        listArchives()
+            .then((archives) => {
+                if (live) setArchives(archives);
             })
             .catch(() => {
                 if (live) setError('Event archive unavailable.');
@@ -22,7 +125,7 @@ export default function History({ event }) {
         };
     }, []);
     return (
-        <section className="desk-panel">
+        <section className="desk-panel event-log">
             <h2>Event log</h2>
             <label>
                 Event
@@ -30,7 +133,7 @@ export default function History({ event }) {
                     <option value={event}>Current event</option>
                     {archives.map((a) => (
                         <option key={a.id} value={a.id}>
-                            {a.title} · {a.endedAt?.toDate().toLocaleDateString()}
+                            {a.title}{a.endedAt && ' · ' + asDate(a.endedAt).toLocaleDateString()}
                         </option>
                     ))}
                 </select>
@@ -46,17 +149,10 @@ function Log({ event }) {
     const [state, setState] = useState('loading');
     useEffect(() => {
         let live = true;
-        const parts = [orderBy('createdAt', 'desc')];
-        if (turn.after) parts.push(startAfter(turn.after));
-        getDocs(query(requestsRef(event), ...parts, limit(51)))
-            .then((snap) => {
+        getHistoryPage(event, turn.after)
+            .then((page) => {
                 if (!live) return;
-                const docs = snap.docs.slice(0, 50);
-                setPage((old) => ({
-                    rows: [...old.rows, ...docs.map((d) => ({ ...d.data(), id: d.id }))],
-                    cursor: docs.at(-1),
-                    more: snap.size > 50,
-                }));
+                setPage((old) => ({ ...page, rows: [...old.rows, ...page.rows] }));
                 setState('ready');
             })
             .catch(() => {
@@ -68,16 +164,13 @@ function Log({ event }) {
     }, [event, turn]);
     return (
         <>
-            {page.rows.map((r) => (
-                <div className="desk-row" key={r.id}>
-                    <strong>
-                        {r.song} · {r.artist}
-                    </strong>
-                    <p>
-                        {r.singerName} {cleanHandles(r.igHandle || '')} · {r.status}
-                    </p>
-                </div>
-            ))}
+            {page.rows.length > 0 && (
+                <PerformerSearch rows={page.rows} paged={page.more}>
+                    {(matches) => matches.map((row) => (
+                        <Performer key={row.id} row={row} showTime />
+                    ))}
+                </PerformerSearch>
+            )}
             {state === 'ready' && !page.rows.length && <p>No requests recorded.</p>}
             {state === 'loading' && <p role="status">Loading requests…</p>}
             {state === 'error' && <p role="alert">Could not load this page.</p>}

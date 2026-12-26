@@ -1,29 +1,21 @@
 @tailwind base;
-@tailwind components;
-@tailwind utilities;
 
-@layer utilities {
-    .animate-pulse-slow {
-        animation: pulse 4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
-    }
-
-    .animate-spin-slow {
-        animation: spin 3s linear infinite;
-    }
-
-    .animate-fade-in-up {
-        animation: fadeInUp 0.5s ease-out forwards;
-    }
-
-    @keyframes fadeInUp {
-        from {
-            opacity: 0;
-            transform: translateY(10px);
-        }
-
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
-    }
+:root {
+    font-family: "DM Sans Variable", system-ui, sans-serif;
+    --poster: "Barlow Condensed", Impact, sans-serif;
+    color: #211f1d;
+    background: #faf7ee;
+    font-synthesis: none;
 }
+body { margin: 0; }
+button, a, summary, select { touch-action: manipulation; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+:is(button, a, input, select, textarea, summary):focus-visible {
+    outline: 3px solid #136bc1;
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px white;
+}
+button, input, textarea, select { font: inherit; }
+fieldset, input, select, textarea { min-width: 0; }
+summary { cursor: pointer; }
+[hidden] { display: none !important; }

@@ -1,44 +1,90 @@
 # Sip n Sing
 
-Music Society’s live karaoke and acoustic queue. Guests use the public lineup, hosts run the stage at `/admin`, and the tagging team uses `/marketing`.
+A live queue for karaoke, acoustic sets and bands. Share the audience URL by QR code and open a staff desk at each station.
 
-## Revamp plan and acceptance checks
+| Station | Page | Access | Tasks |
+| --- | --- | --- | --- |
+| Audience | `/` | Public | Request a song, follow the lineup and check this browser’s latest request. |
+| Registration | `/admin` | `host` | Enter walk-ins, approve requests, reorder acts and manage signups and event settings. |
+| Front of house | `/tech` | `host` | Check stage notes, prepare tracks and update the current act. |
+| Emcee and social | `/marketing` | `marketing` or `host` | Search performers, copy Instagram handles or captions and browse the event log. |
 
-| Stage | Change | Check |
+## Rehearse in one browser
+
+Use Node 22.12 or later in the Node 22 series. From the repository root, run
+
+```sh
+npm ci
+npm run dev:demo
+```
+
+Open the URL printed by Vite. Look for **Preview · this browser only**. Unlock a staff desk with **2468**, the demo PIN. Open `/` in another tab at the same address. Pause signups with a form open, resume, submit and approve the request. Use **Reset demo** to restore the sample event.
+
+Demo tabs share local storage within one browser profile and origin. A phone scanning a demo QR code gets its own lineup.
+
+**Plain `npm run dev` connects to the real event by default.** For development, use demo mode or the emulators below.
+
+## Run a show
+
+1. **Set up registration.** Choose karaoke only, karaoke plus acoustic, or all formats including bands (default). Set the event, organiser and audience message. Try a preset or **Custom colours**. You can hide the logo and microphone illustration. Check **Public preview**, then **Save event settings**. Download the QR code from the live site and test it on a phone.
+2. **Review requests.** Confirm the performer, song, artist and backing choice. Staff can add a missing YouTube link later. Estimates allow five minutes per act by default, including the current act. Set minutes to zero to hide estimates.
+3. **Cue the stage.** At `/tech`, open and verify the track. Start and stop audio in YouTube. **Mark on stage** updates the public lineup. **Finish act** clears the stage for the next performer. If a second desk changes a request, review the updated details before retrying.
+4. **Post from a phone.** The emcee feed shows the current and next acts plus up to three recently finished acts. **Copy IG** copies all supplied handles. **Copy caption** includes performer, song, artist and handles. If copying fails, select the displayed text. The event log searches loaded pages of 50 requests.
+5. **Wrap up.** Pause signups for a break or close them for the night. Both block new submissions, including open forms, while existing requests keep moving. Either can be reopened. Starting a new event archives requests in their last states and opens an empty lineup with default settings.
+
+| Action | Request state | Public lineup |
 | --- | --- | --- |
-| Control signups | Give the host one reversible switch. Check the current event and open state at submission and in Firestore rules. | Close with a singer’s form open. A new submission must fail, an existing receipt must still resolve, and approved acts must still be playable. Reopen and submit again. |
-| Performer experience | Put the current act, ordered set list and signup availability first on mobile. Remember the latest request on the same device. Keep acoustic, original, karaoke and no-track choices explicit. | Submit an acoustic request and refresh. Watch its receipt progress through approval, stage and completion. Estimate five minutes per song. |
-| Host workflow | Append approvals, swap adjacent positions, hold and restore performers, and serialize stage transitions. Preserve old requests and manual queue orders. | Approve two requests at once, move an act, then start different acts from two desks. Exactly one may take the stage from the same starting state. |
-| Event operations | Separate host and marketing roles, page through history, and archive an event before opening the next one. Load staff code and history on demand. | A marketing user can read the feed and copy handles. Only hosts can change the queue. The old event remains readable to staff after rotation. |
-| Rollout | Rehearse against an isolated database. Coordinate production rules and frontend promotion between events. | Verify production host sign-in, public lineup and role access before using the switch at an event. |
+| Submit | `pending` | Awaiting approval, status on receipt only |
+| Approve or return from hold | `queued` | Joins the end |
+| Move up or down | `queued` | Swaps adjacent positions |
+| Hold | `skipped` | Leaves the lineup until restored |
+| Mark on stage | `playing` | Appears as the current act |
+| Finish | `completed` | Leaves the stage |
+| Decline a pending, queued or held request | `rejected` | Stays off the lineup |
 
-## Running locally
+## Check a change
 
-Install dependencies with `npm ci` and start the app with `npm run dev`. The default configuration points at the real event. For a rehearsal, start the emulators first and use these PowerShell commands in a second terminal.
+```sh
+npm test
+npm run lint
+npm run build
+npm run build:demo
+```
+
+The regular build writes `dist/` and the standalone demo writes `dist-demo/`. For Firestore rules and concurrency tests, put a recent JDK on your PATH (tested with JDK 23) and open two PowerShell terminals in the repository root.
 
 ```powershell
 # Terminal 1
-npx firebase-tools@14.26.0 emulators:start --only "firestore,auth" --project demo-sip-n-sing
+npm --prefix functions ci
+.\functions\node_modules\.bin\firebase.cmd emulators:start --only "firestore,auth" --project demo-sip-n-sing
+```
 
+```powershell
 # Terminal 2
+npm run test:emulator
+
+# Optional interactive rehearsal
 $env:VITE_USE_FIREBASE_EMULATORS = 'true'
 npm run dev -- --host 127.0.0.1
 ```
 
-Run `npm test`, `npm run lint` and `npm run build`. With Firestore running on 127.0.0.1:8187, run `npm run test:emulator` for permissions, close/reopen, idempotent submission, host concurrency and archive coverage. The suite loads checked-in rules into its own local demo project.
+The suite loads `firestore.rules` into a fresh local project on `127.0.0.1:8187`. It covers permissions, privacy, duplicate retries, stage restrictions, pause and close, simultaneous host actions, legacy publishing and archiving. Interactive rehearsal uses a separate `demo-sip-n-sing` project with Auth on `9197`. Create staff roles there separately. The emulator switch works only on `localhost` or `127.0.0.1` in development.
 
-## Host guide
+## First live rollout
 
-- **Close signups** in the host desk when taking the last requests. Guests immediately see the closed message once connected. Pending approvals, the current act and the rest of the lineup keep working. **Reopen signups** accepts requests again.
-- **Review & approve** adds a request at the tail. Paste an optional YouTube URL. Acoustic acts can choose their own backing arrangement. **Open track** gives the host explicit control over audio playback.
-- **Start act** completes the previous performance and puts the selected act on stage. **Finish act** clears the stage. **Hold** takes someone out of line and **Return to lineup** appends them when ready.
-- **Event setup** includes the three themes and the new-event form. Starting an event archives the current one and opens an empty lineup with the supplied event and society names. Archived requests retain their last status. Staff can view them in **History** or **Event log**.
+Schedule the frontend and database changes together between events. The live project is `sip-n-sing-app`.
 
-## Production rollout
+1. **Google access.** Enable Google sign-in in Firebase Authentication. Authorise `sip-n-sing.vercel.app` and any other hostnames used for sign-in. In the Firestore console, create `staff/{exact verified Google email}` per person. Set the string `role` to `host` or `marketing`. Marketing has read-only staff access.
+2. **Optional shared PIN.** Enable Email/Password in Firebase Auth. Create a dedicated account and assign its role in `staffByUid/{uid}`. Its password serves as the PIN. Set `VITE_STAFF_EMAIL` to its email before building. This identifier is public. Keep passwords out of source and all `VITE_*` variables. Everyone using that PIN shares one role. Google sign-in remains available.
+3. **Choose the build.** `VERCEL_ENV=preview` defaults to browser-only demo mode. `VITE_DEMO=true` also selects demo mode. `VITE_DEMO=false` opts previews into the configured Firebase project. Build production with demo mode off. Promoting an existing demo build preserves its local-only behaviour.
+4. **Switch together.** Save the deployed rules and last working frontend. Stage the live build. Using an authorised Firebase CLI, run `firebase deploy --only firestore:rules --project sip-n-sing-app` and release the matching frontend. Refresh old tabs. Verify host and marketing access.
+5. **Publish legacy acts.** If the original event has queued or playing acts, open **Existing event migration** in registration settings and choose **Publish existing lineup**. Check the order and current act on a signed-out phone. Rerun after any conflicting edit. Pending requests appear when approved.
+6. **Optional Sheets mirror.** Set `SHEET_ID` in the Functions environment to override the existing spreadsheet. Grant its runtime service account editor access. Keep first-tab headers `Time`, `Name`, `Handle`, `Song` and `Artist`. Deploy both creation triggers in `functions/index.js` before rotating events. Verify a row and restrict sheet access to staff. The mirror records initial submissions, can miss or duplicate rows and skips later edits. Firestore is authoritative.
 
-1. In Firebase Authentication for `sip-n-sing-app`, enable Google sign-in and authorize the production hostname `sip-n-sing.vercel.app`. A preview used for staff sign-in also needs an authorized hostname.
-2. In Firestore, create `staff/{exact verified Google email}` for each designated staff member with a string field `role` equal to `host` or `marketing`. Use the project console or an authorized administrative identity. Staff have no client-side permission to assign roles.
-3. Take a copy of the currently deployed rules for rollback. Stage the frontend build, verify the designated host account, then deploy `firebase deploy --only firestore:rules --project sip-n-sing-app` and promote the matching Vercel build in the same maintenance window. Old host tabs use the previous sign-in mechanism and need a refresh.
-4. The current event uses existing `requests` documents and `settings/config`. A missing switch defaults to open. New events use `events/{eventId}/requests`. No migration or deletion of the current lineup is needed. Random request IDs act as bearer receipts for the active event. Approved and playing request documents are publicly readable, including any optional handle and setup notes.
-5. If using the Google Sheets mirror, grant the function’s runtime service account editor access to the existing sheet, retain the existing column headers, and deploy both backup triggers before starting a new event. Verify a rehearsal row in the intended sheet. Firestore is the source of truth. The Sheets append is best effort and can duplicate a row if an event is delivered more than once.
-6. For a rollback before an event switch, restore the matched Vercel build and saved rules together. After switching events, the previous frontend only knows the original collection. Keep the new event model in place or explicitly reconcile which lineup hosts should use before rolling back.
+### Data and rollback
+
+`settings/config` selects one active event. Missing settings default to open signups and event `original`. Full requests live under `requests` for the original event and `events/{eventId}/requests` thereafter. Both staff roles can read past events. When lending the system to another organiser, use a separate Firebase project if their data needs isolation.
+
+The public page lists queued and playing acts from `events/{eventId}/lineup`. Anyone with a request ID can read its active-event receipt, containing performer, song, artist, status, creation time and ordering fields. Handles, setup notes and track links stay off these documents.
+
+Before event rotation, roll back the saved rules and matched frontend together. After rotation, the old frontend only knows the original collection. Reconcile the active lineup first or retain a build that supports event IDs.

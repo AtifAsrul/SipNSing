@@ -1,0 +1,142 @@
+.desk .emcee-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: space-between;
+    gap: 12px;
+    overflow-wrap: anywhere;
+    margin-bottom: 16px;
+}
+.desk .emcee-title .toolbar {
+    margin: 0;
+}
+.desk label.credits-search {
+    display: flex;
+    align-items: center;
+    position: relative;
+    margin: 12px 0 16px;
+}
+.credits-search svg {
+    position: absolute;
+    left: 14px;
+    color: #514a40;
+    pointer-events: none;
+}
+.desk .credits-search input {
+    padding-left: 42px;
+    font-weight: 450;
+}
+.desk .event-log select {
+    min-width: 0;
+    text-overflow: ellipsis;
+}
+.emcee-leads {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.credit {
+    min-width: 0;
+    display: grid;
+    gap: 12px;
+    align-items: center;
+    border-top: 1px solid #dcd6cb;
+    padding: 16px 0;
+    overflow-wrap: anywhere;
+}
+.desk-panel > .credit:last-child {
+    padding-bottom: 0;
+}
+.desk .credit small {
+    display: block;
+    color: #675f53;
+    font-size: 12px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-variant-numeric: tabular-nums;
+}
+.credit h3 {
+    font-size: 21px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+    margin: 4px 0;
+}
+.credit .credit-ig {
+    color: #a22e1b;
+    font-weight: 650;
+    user-select: all;
+}
+.desk .credit .actions button {
+    color: #211f1d;
+    border-color: #c6bfb1;
+    background: #fff;
+    padding-inline: 10px;
+    gap: 5px;
+    font-size: 14px;
+    min-height: 44px;
+}
+.desk .credit .actions button:hover {
+    background: #faf7ee;
+    border-color: currentColor;
+}
+.credit label {
+    grid-column: 1 / -1;
+}
+.credit textarea {
+    border: 1px solid #80766b;
+    border-radius: 6px;
+    padding: 8px;
+    width: 100%;
+    min-width: 0;
+    font-size: 16px;
+    background: white;
+    color: #211f1d;
+}
+.emcee-leads .credit {
+    align-items: start;
+    grid-template-rows: 1fr auto;
+    padding: clamp(16px, 2.6vw, 28px);
+    border: 0;
+    border-radius: 14px;
+}
+.emcee-leads .credit h3 {
+    font-size: clamp(27px, 4vw, 44px);
+    line-height: 1.05;
+    letter-spacing: -0.045em;
+    margin: 8px 0;
+}
+.credit[data-tone='stage'] {
+    background: #211f1d;
+    color: #faf7ee;
+}
+.desk .credit[data-tone='stage'] :is(small, .credit-ig) {
+    color: #ffcf55;
+}
+.desk .credit[data-tone='stage'] :focus-visible {
+    outline-color: #ffcf55;
+}
+.credit[data-tone='next'] {
+    background: #ffcf55;
+    color: #211f1d;
+}
+.desk .credit[data-tone='next'] :is(small, .credit-ig) {
+    color: inherit;
+}
+@media (min-width: 700px) {
+    .desk-panel > .credit {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+}
+@media (max-width: 699px) {
+    .desk .credit .actions button {
+        flex: 1 1 auto;
+    }
+    .desk .emcee-title .toolbar {
+        width: 100%;
+    }
+    .desk .emcee-title .toolbar button {
+        flex: 1 1 auto;
+    }
+}
