@@ -1,11 +1,11 @@
 export const themes = {
-    default: { name: 'Soundcheck', paper: '#faf7ee', stage: '#211f1d', ticket: '#ffcf55', spot: '#f15c39' },
-    midnight: { name: 'After hours', paper: '#13162a', stage: '#323660', ticket: '#ccf580', spot: '#ab9af9' },
-    acoustic: { name: 'Unplugged', paper: '#f4eee0', stage: '#21483a', ticket: '#ecb9b3', spot: '#dc913b' },
-    orange: { name: 'Spooky', paper: '#231c2c', stage: '#412a51', ticket: '#ffac57', spot: '#cc9ff5' },
-    christmas: { name: 'Holiday', paper: '#fffaed', stage: '#741b29', ticket: '#b0e5ca', spot: '#e8995f' },
+    default: { name: 'Studio', paper: '#101013', stage: '#101013', ticket: '#c2afff', spot: '#c2afff' },
+    midnight: { name: 'Midnight', paper: '#101521', stage: '#151e33', ticket: '#bfdbff', spot: '#89b9f6' },
+    acoustic: { name: 'Acoustic', paper: '#f8f5ed', stage: '#f8f5ed', ticket: '#224f42', spot: '#1a6553' },
+    orange: { name: 'Amber', paper: '#1e1916', stage: '#1e1916', ticket: '#ffba79', spot: '#ffac64' },
+    christmas: { name: 'Holiday', paper: '#fcfaf6', stage: '#44232c', ticket: '#81374c', spot: '#ffdac9' },
 };
-export const colorNames = { paper: 'Page', stage: 'Stage', ticket: 'Request ticket', spot: 'Artwork' };
+export const colorNames = { paper: 'Page', stage: 'Stage', ticket: 'Request button', spot: 'Live indicator' };
 export function palette(config) {
     const colors = themes[config.theme] || themes.default;
     return Object.fromEntries(Object.keys(colorNames).map((key) => {
@@ -23,8 +23,10 @@ export function foreground(hex) {
 }
 export function themeVars(config) {
     const { paper, stage, ticket, spot } = palette(config);
+    const ink = foreground(paper);
     return {
-        '--paper': paper, '--ink': foreground(paper), '--stage': stage, '--on-stage': foreground(stage),
+        colorScheme: ink === '#000000' ? 'light' : 'dark',
+        '--paper': paper, '--ink': ink, '--stage': stage, '--on-stage': foreground(stage),
         '--ticket': ticket, '--on-ticket': foreground(ticket), '--spot': spot,
     };
 }

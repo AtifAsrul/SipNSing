@@ -12,8 +12,7 @@ const PreviewBar = import.meta.env.SIP_DEMO ? lazy(() => import('./PreviewBar'))
 export default function App() {
     return (
         <BrowserRouter>
-            {PreviewBar && <Suspense><PreviewBar /></Suspense>}
-            <Suspense fallback={<main className="desk"><p className="desk-shell" role="status">Opening desk…</p></main>}>
+            <Suspense fallback={<main className="loading-view" role="status">Opening desk…</main>}>
                 <Routes>
                     <Route path="/" element={<PublicView />} />
                     <Route path="/admin" element={<StaffGate hostOnly><HostDesk /></StaffGate>} />
@@ -22,6 +21,7 @@ export default function App() {
                     <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
             </Suspense>
+            {PreviewBar && <Suspense><PreviewBar /></Suspense>}
         </BrowserRouter>
     );
 }

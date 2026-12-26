@@ -14,8 +14,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource-variable/dm-sans": "^6.0.0",
-    "@fontsource/barlow-condensed": "^6.0.0",
+    "@fontsource-variable/geist": "^6.0.0",
+    "@fontsource/instrument-serif": "^6.0.0",
     "firebase": "^12.6.0",
     "lucide-react": "^0.555.0",
     "qrcode.react": "^4.2.0",

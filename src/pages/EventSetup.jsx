@@ -4,6 +4,7 @@ import { stageModes } from '../queue';
 import { defaults, nextEvent, syncLineup, updateEvent } from '../event';
 import { Mast, Stage } from './Stage';
 import Hint from './Hint';
+import './setup.css';
 
 const valid = (hex) => /^#[a-f0-9]{6}$/i.test(hex);
 
@@ -41,8 +42,8 @@ export default function EventSetup({ config, run }) {
         if (confirm('Archive “' + config.title + '” including any unfinished acts, then open signups for “' + title + '” with the default settings?'))
             run(() => nextEvent(event, title, society), 'New event opened.');
     }
-    return <>
-        <section className="desk-panel setup">
+    return <div className="event-editor">
+        <section className="setup">
             <form className="form-stack" onSubmit={save}>
                 <h2>Event details</h2>
                 <label>Event name
@@ -60,9 +61,10 @@ export default function EventSetup({ config, run }) {
                     <textarea rows={2} maxLength={200} value={draft.notice} placeholder="Please check in two songs before your turn."
                         onChange={(e) => set({ notice: e.target.value })} />
                 </label>
-                <label>Estimated minutes per song (0 hides wait times)
+                <label>Minutes per song
                     <input type="number" required min="0" max="60" value={draft.minutesPerSong}
                         onChange={(e) => set({ minutesPerSong: e.target.value === '' ? '' : Number(e.target.value) })} />
+                    <small>Set to zero to hide wait times.</small>
                 </label>
                 <h2>Appearance</h2>
                 <div className="presets">
@@ -86,7 +88,7 @@ export default function EventSetup({ config, run }) {
                     <small>Enter six-digit hex codes. Text adjusts for contrast.</small>
                 </details>
                 <label className="check"><input type="checkbox" checked={draft.showLogo} onChange={(e) => set({ showLogo: e.target.checked })} /> Music Society logo</label>
-                <label className="check"><input type="checkbox" checked={draft.artwork} onChange={(e) => set({ artwork: e.target.checked })} /> Microphone illustration</label>
+                <label className="check"><input type="checkbox" checked={draft.artwork} onChange={(e) => set({ artwork: e.target.checked })} /> Animated live indicator</label>
                 {error && <p role="alert">{error}</p>}
                 <div className="actions">
                     <button className="primary">Save event settings</button>
@@ -95,16 +97,16 @@ export default function EventSetup({ config, run }) {
             </form>
             <aside>
                 <h2>Public preview</h2>
-                <div className="show miniature" style={themeVars(draft)}>
-                    <Mast config={{ ...config, ...draft }} ready />
+                <div className="show miniature" style={themeVars(draft)} inert>
+                    <Mast config={{ ...config, ...draft }} ready preview />
                     <Stage playing={{ song: 'Your song', singerName: 'Performer', artist: 'Artist' }} artwork={draft.artwork} />
                     {draft.notice && <p className="event-notice">{draft.notice}</p>}
-                    <div className="join"><span className="cta">Request a song ↗</span></div>
+                    {draft.showLogo && <img src="/logo.png" alt="Music Society" width="52" />}
                 </div>
                 <small>Changes go live when you save. The current lineup stays in place.</small>
             </aside>
         </section>
-        <details className="desk-panel">
+        <details>
             <summary>Start a new event</summary>
             <p>Archive this lineup and start fresh with open signups, the default theme and all performance styles.</p>
             <form className="form-stack" onSubmit={createEvent}>
@@ -115,7 +117,7 @@ export default function EventSetup({ config, run }) {
                 <button>Archive and start new event</button>
             </form>
         </details>
-        {event === defaults.eventId && <details className="desk-panel">
+        {event === defaults.eventId && <details>
             <summary>Existing event migration</summary>
             <p>Publish queued and playing acts from the previous version without sharing handles or setup notes.</p>
             <div className="actions">
@@ -127,5 +129,5 @@ export default function EventSetup({ config, run }) {
             </div>
             {sync && <p role="status">{sync}</p>}
         </details>}
-    </>;
+    </div>;
 }

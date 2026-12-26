@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AtSign, Check, Copy, Search } from 'lucide-react';
+import { AudioLines, Check, Copy, Search } from 'lucide-react';
 import { listArchives, getHistoryPage } from '../staffHistory';
 import { cleanHandles } from '../queue';
 import './marketing.css';
@@ -51,6 +51,7 @@ export function Performer({ row, label, tone, showTime = false }) {
     const time = showTime && (row.completedAt || row.createdAt);
     const handles = cleanHandles(row.igHandle || '');
     const caption = [row.singerName, row.song + ' — ' + row.artist, handles].filter(Boolean).join('\n');
+    const title = label || (tone || showTime ? statusNames[row.status] || row.status : null);
     useEffect(() => {
         if (!copied) return;
         const timeout = setTimeout(() => setCopied(''), 2000);
@@ -69,23 +70,25 @@ export function Performer({ row, label, tone, showTime = false }) {
     return (
         <article className="credit" data-tone={tone}>
             <div className="credit-info">
-                <small>
-                    {label || statusNames[row.status] || row.status}
+                {title && <small>
+                    {tone === 'stage' && <AudioLines size={17} aria-hidden />}
+                    {title}
                     {time && (row.completedAt ? ' · ' : ' · Requested ') +
                         asDate(time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </small>
+                </small>}
                 <h3>{row.singerName}</h3>
-                <p>{row.song} — {row.artist}</p>
-                {handles && <p className="credit-ig">{handles}</p>}
+                <p>{row.song} <span>· {row.artist}</span></p>
             </div>
             <div className="actions" aria-live="polite">
                 {handles && (
-                    <button type="button" onClick={() => copy(handles)}>
-                        {copied === handles ? <Check size={16} /> : <AtSign size={16} />}
-                        {copied === handles ? 'IG copied' : 'Copy IG'}
+                    <button type="button" className="credit-handle" title="Copy Instagram handles"
+                        aria-label={(copied === handles ? 'Copied ' : 'Copy IG ') + handles}
+                        onClick={() => copy(handles)}>
+                        <span>{handles}</span>
+                        {copied === handles ? <Check size={15} /> : <Copy size={15} />}
                     </button>
                 )}
-                <button type="button" onClick={() => copy(caption)}>
+                <button type="button" className={tone === 'stage' ? 'primary' : ''} onClick={() => copy(caption)}>
                     {copied === caption ? <Check size={16} /> : <Copy size={16} />}
                     {copied === caption ? 'Copied' : 'Copy caption'}
                 </button>
@@ -107,7 +110,7 @@ export function Performer({ row, label, tone, showTime = false }) {
     );
 }
 
-export default function History({ event }) {
+export default function History({ event, showTitle = true }) {
     const [archives, setArchives] = useState([]);
     const [error, setError] = useState('');
     const [selected, setSelected] = useState(event);
@@ -125,11 +128,10 @@ export default function History({ event }) {
         };
     }, []);
     return (
-        <section className="desk-panel event-log">
-            <h2>Event log</h2>
-            <label>
-                Event
-                <select value={selected} onChange={(e) => setSelected(e.target.value)}>
+        <section className="event-log">
+            {showTitle && <h2>Event log</h2>}
+            <div className="event-picker">
+                <select aria-label="Event" value={selected} onChange={(e) => setSelected(e.target.value)}>
                     <option value={event}>Current event</option>
                     {archives.map((a) => (
                         <option key={a.id} value={a.id}>
@@ -137,7 +139,7 @@ export default function History({ event }) {
                         </option>
                     ))}
                 </select>
-            </label>
+            </div>
             {error && <p role="alert">{error}</p>}
             <Log key={selected} event={selected} />
         </section>

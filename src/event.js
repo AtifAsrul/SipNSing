@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
+import { doc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { compareRequests } from './queue';
 import { defaults, eventStore } from './eventStore';
@@ -8,6 +8,8 @@ export const {
     configRef, requestsRef, requestRef, lineupRef, receiptRef, submitRequest, syncLineup,
     updateEvent, nextEvent, changeRequest,
 } = eventStore(db);
+export const newRequestId = (event) => doc(requestsRef(event)).id;
+
 function useFeed(key, subscribe) {
     const [feed, setFeed] = useState(null);
     useEffect(() => {
