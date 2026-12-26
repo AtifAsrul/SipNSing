@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function googleLogin() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true;
+    }
+    function passwordLogin() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+    function member(role) {
+      return (googleLogin() &&
+        exists(/databases/$(database)/documents/staff/$(request.auth.token.email)) &&
+        get(/databases/$(database)/documents/staff/$(request.auth.token.email)).data.role == role) ||
+        (passwordLogin() &&
+        exists(/databases/$(database)/documents/staffByUid/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/staffByUid/$(request.auth.uid)).data.role == role);
+    }
+    function host() { return member('host'); }
+    function staff() { return host() || member('marketing'); }
+    function settings() {
+      let path = /databases/$(database)/documents/settings/config;
+      return exists(path) ? get(path).data : {};
+    }
+    function active(event) {
+      return settings().get('eventId', 'original') == event;
+    }
+    function accepting(event, style) {
+      let config = settings();
+      let mode = config.get('stageMode', 'all');
+      return config.get('eventId', 'original') == event &&
+        config.get('signupsOpen', true) == true && config.get('signupsPaused', false) == false &&
+        (mode == 'all' || style == 'backing' || (mode == 'acoustic' && style == 'acoustic'));
+    }
+    function textIn(s, max) {
+      return s is string && s.size() <= max && s.matches('(?s).*\\S.*');
+    }
+    function validTrack(track, url) {
+      return url == '' || (track != 'none' && url is string && url.size() <= 2048 &&
+        url.matches('https://(youtu\\.be|([a-z0-9-]+\\.)*youtube\\.com)/[^?#\\s][^\\s]*') &&
+        !url.matches('https://[^/]+/redirect([?#].*)?'));
+    }
+    function validSubmission(event) {
+      let d = request.resource.data;
+      return accepting(event, d.performanceStyle) &&
+        d.keys().hasOnly(['singerName','song','artist','igHandle','technicalNeeds','performanceStyle',
+          'backingTrack','youtubeUrl','status','createdAt']) &&
+        d.status == 'pending' && d.createdAt == request.time && textIn(d.singerName,100) &&
+        textIn(d.song,160) && textIn(d.artist,120) && d.igHandle is string && d.igHandle.size() <= 160 &&
+        d.performanceStyle in ['acoustic','backing','band'] && d.backingTrack in ['karaoke','original','none'] &&
+        (d.performanceStyle != 'backing' || d.backingTrack != 'none') &&
+        validTrack(d.backingTrack, d.get('youtubeUrl', '')) &&
+        (d.technicalNeeds == null || (d.technicalNeeds is string && d.technicalNeeds.size() <= 500));
+    }
+    // getAfter verifies both sides of a single atomic write. The public
+    // record must exactly match this map, including its set of keys.
+    function matchesLineup(d, visible) {
+      return visible == {
+        'status': d.status,
+        'singerName': d.singerName,
+        'song': d.song,
+        'artist': d.artist,
+        'createdAt': d.get('createdAt', null),
+        'queueOrder': d.get('queueOrder', null),
+        'orderTie': d.get('orderTie', null)
+      };
+    }
+    function hasReceipt(event, id) {
+      let path = /databases/$(database)/documents/events/$(event)/lineup/$(id);
+      return matchesLineup(request.resource.data, getAfter(path).data);
+    }
+    function hasRequest(event, id) {
+      let path = event == 'original'
+        ? /databases/$(database)/documents/requests/$(id)
+        : /databases/$(database)/documents/events/$(event)/requests/$(id);
+      return matchesLineup(getAfter(path).data, request.resource.data);
+    }
+    match /staff/{email} { allow get: if googleLogin() && request.auth.token.email == email; }
+    match /staffByUid/{uid} { allow get: if passwordLogin() && request.auth.uid == uid; }
+    match /settings/config { allow get: if true; allow create, update: if host(); }
+    match /events/{event} { allow read: if staff(); allow create, update: if host(); }
+    match /requests/{id} {
+      allow read: if staff();
+      allow create: if validSubmission('original') && hasReceipt('original', id);
+      allow update: if host() && active('original') && hasReceipt('original', id);
+    }
+    match /events/{event}/requests/{id} {
+      allow read: if staff();
+      allow create: if event != 'original' && validSubmission(event) && hasReceipt(event, id);
+      allow update: if event != 'original' && host() && active(event) && hasReceipt(event, id);
+    }
+    // Random IDs double as receipts. Only approved and playing acts can be listed.
+    match /events/{event}/lineup/{id} {
+      allow get: if active(event);
+      allow list: if active(event) && resource.data.status in ['queued','playing'];
+      allow create: if active(event) &&
+        ((request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time) ||
+          host()) && hasRequest(event, id);
+      allow update: if host() && active(event) && hasRequest(event, id);
+    }
+  }
+}

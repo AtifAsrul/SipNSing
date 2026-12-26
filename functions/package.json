@@ -9,7 +9,7 @@
     "logs": "firebase functions:log"
   },
   "engines": {
-    "node": "18"
+    "node": "22"
   },
   "main": "index.js",
   "dependencies": {
@@ -19,6 +19,7 @@
     "google-spreadsheet": "^4.1.1"
   },
   "devDependencies": {
+    "@types/markdown-it": "^14.2.0",
     "firebase-functions-test": "^3.1.0",
     "firebase-tools": "^14.26.0"
   },

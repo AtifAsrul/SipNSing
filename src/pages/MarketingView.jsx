@@ -1,172 +1,102 @@
-import React, { useState, useEffect } from 'react';
-import { collection, query, orderBy, onSnapshot, where, limit } from 'firebase/firestore';
-import { db } from '../firebase';
-import { compareRequests } from '../queue';
-import { Copy, Check, Music, History, Users } from 'lucide-react';
+import { useState } from 'react';
+import { useEvent, useRecent, useRequests } from '../event';
+import History, { Performer, PerformerSearch } from './History';
 
-const MarketingView = () => {
-    const [queue, setQueue] = useState([]);
-    const [history, setHistory] = useState([]);
-    const [activeTab, setActiveTab] = useState('queue'); // 'queue' or 'history'
-    const [copiedId, setCopiedId] = useState(null);
-
-    // Real-time Queue
-    useEffect(() => {
-        const q = query(
-            collection(db, 'requests'),
-            where('status', 'in', ['pending', 'queued', 'playing'])
-        );
-
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const allRequests = snapshot.docs.map(doc => ({
-                id: doc.id,
-                ...doc.data()
-            }));
-
-            // Keep the marketing feed aligned with the stage queue.
-            const statusOrder = { playing: 0, queued: 1, pending: 2 };
-            allRequests.sort((a, b) => statusOrder[a.status] - statusOrder[b.status]
-                || compareRequests(a, b));
-
-            setQueue(allRequests);
-        });
-        return () => unsubscribe();
-    }, []);
-
-    // Real-time History
-    useEffect(() => {
-        const q = query(
-            collection(db, 'requests'),
-            orderBy('createdAt', 'desc'),
-            limit(100) // Fetch last 100 to filter client-side
-        );
-
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const historyItems = snapshot.docs
-                .map(doc => ({
-                    id: doc.id,
-                    ...doc.data()
-                }))
-                .filter(req => ['completed', 'rejected'].includes(req.status))
-                .slice(0, 50);
-            setHistory(historyItems);
-        });
-        return () => unsubscribe();
-    }, []);
-
-    const copyToClipboard = (text, id) => {
-        if (!text) return;
-        navigator.clipboard.writeText(text).then(() => {
-            setCopiedId(id);
-            setTimeout(() => setCopiedId(null), 2000);
-        });
-    };
-
-    const renderCard = (req, index = null) => (
-        <div key={req.id} className="bg-slate-900/50 border border-slate-800 rounded-xl p-4 mb-3 shadow-sm">
-            <div className="flex justify-between items-start mb-2">
-                <div className="flex items-center gap-2">
-                    {index !== null && (
-                        <span className="bg-slate-800 text-slate-400 text-xs font-bold px-2 py-0.5 rounded-full">
-                            #{index + 1}
-                        </span>
-                    )}
-                    <span className={`text-xs font-bold uppercase px-2 py-0.5 rounded-full ${req.status === 'playing' ? 'bg-purple-500/20 text-purple-400 animate-pulse' :
-                        req.status === 'queued' ? 'bg-green-500/20 text-green-400' :
-                            req.status === 'pending' ? 'bg-yellow-500/20 text-yellow-400' :
-                                req.status === 'completed' ? 'bg-blue-500/20 text-blue-400' :
-                                    'bg-red-500/20 text-red-400'
-                        }`}>
-                        {req.status}
-                    </span>
-                </div>
-                <button
-                    onClick={() => copyToClipboard(req.igHandle ? `@${req.igHandle}` : '', req.id)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${copiedId === req.id
-                        ? 'bg-green-500 text-white'
-                        : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                        }`}
-                >
-                    {copiedId === req.id ? (
-                        <>
-                            <Check size={14} /> Copied!
-                        </>
-                    ) : (
-                        <>
-                            <Copy size={14} /> Copy IG
-                        </>
-                    )}
-                </button>
-            </div>
-
-            <div className="space-y-1">
-                <h3 className="text-white font-bold text-lg leading-tight">{req.singerName}</h3>
-                {req.igHandle && (
-                    <p className="text-purple-400 font-medium">@{req.igHandle}</p>
-                )}
-                <div className="flex items-center gap-2 text-slate-500 text-sm mt-2 pt-2 border-t border-slate-800/50">
-                    <Music size={14} />
-                    <span className="truncate">{req.song} - {req.artist}</span>
-                </div>
-            </div>
-        </div>
-    );
-
+export default function MarketingView() {
+    const config = useEvent();
+    const [history, setHistory] = useState(false);
+    const event = config.data?.eventId;
     return (
-        <div className="min-h-screen bg-slate-950 pb-20">
-            <header className="sticky top-0 z-10 bg-slate-950/80 backdrop-blur-md border-b border-slate-800 p-4">
-                <h1 className="text-xl font-bold text-white flex items-center gap-2">
-                    <Users className="text-purple-500" />
-                    Marketing Feed
-                </h1>
+        <>
+            <header className="desk-title emcee-title">
+                <div>
+                    <small role="status">
+                        {config.data?.title}
+                        {!history && config.state === 'ready' && config.data.signupsOpen === false &&
+                            (config.data.signupsPaused ? ' · Signups paused' : ' · Signups closed')}
+                    </small>
+                    <h1>Emcee &amp; social</h1>
+                </div>
+                <nav className="toolbar" aria-label="Performers">
+                    <button aria-pressed={!history} onClick={() => setHistory(false)}>
+                        Live feed
+                    </button>
+                    <button aria-pressed={history} onClick={() => setHistory(true)}>
+                        Event log
+                    </button>
+                </nav>
             </header>
-
-            <div className="p-4">
-                {/* Tabs */}
-                <div className="flex bg-slate-900 rounded-xl p-1 mb-6 border border-slate-800">
-                    <button
-                        onClick={() => setActiveTab('queue')}
-                        className={`flex-1 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'queue'
-                            ? 'bg-purple-600 text-white shadow-lg'
-                            : 'text-slate-500 hover:text-slate-300'
-                            }`}
-                    >
-                        Live Queue ({queue.length})
-                    </button>
-                    <button
-                        onClick={() => setActiveTab('history')}
-                        className={`flex-1 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'history'
-                            ? 'bg-purple-600 text-white shadow-lg'
-                            : 'text-slate-500 hover:text-slate-300'
-                            }`}
-                    >
-                        History
-                    </button>
-                </div>
-
-                {/* Content */}
-                <div className="space-y-4">
-                    {activeTab === 'queue' ? (
-                        queue.length === 0 ? (
-                            <div className="text-center py-12 text-slate-500">
-                                <p>Queue is empty</p>
-                            </div>
-                        ) : (
-                            queue.map((req, index) => renderCard(req, index))
-                        )
-                    ) : (
-                        history.length === 0 ? (
-                            <div className="text-center py-12 text-slate-500">
-                                <p>No history yet</p>
-                            </div>
-                        ) : (
-                            history.map((req) => renderCard(req))
-                        )
-                    )}
-                </div>
-            </div>
-        </div>
+            {config.state === 'error' && <p role="alert">Event unavailable.</p>}
+            {config.state === 'loading' && <p role="status">Loading event…</p>}
+            {event && (history ? (
+                <History key={event} event={event} />
+            ) : (
+                <LiveFeed key={event} event={event} cached={config.state === 'cached'} />
+            ))}
+        </>
     );
-};
+}
 
-export default MarketingView;
+function LiveFeed({ event, cached }) {
+    const feed = useRequests(event, ['playing', 'queued', 'pending']);
+    const recent = useRecent(event);
+    const live = feed.data || [];
+    const liveIds = new Set(live.map((row) => row.id));
+    const rows = [...live, ...(recent.data || []).filter((row) => !liveIds.has(row.id))];
+    // Preserve the actual positions even when searching for a performer farther down the queue.
+    const queue = live.filter((row) => row.status === 'queued');
+    const positions = new Map(queue.map((row, index) => [row.id, index + 1]));
+    const reconnecting = cached || feed.state === 'cached' || recent.state === 'cached';
+    return (
+        <>
+            {feed.state === 'error' && <p role="alert">Live feed unavailable. Reload to reconnect.</p>}
+            {recent.state === 'error' && <p role="alert">Recent performances unavailable. Try the event log.</p>}
+            {feed.state === 'loading' && <p role="status">Loading performers…</p>}
+            {reconnecting && <p role="status">Reconnecting… These details may have changed.</p>}
+            {feed.state === 'ready' && !live.length && <p>No one is on stage or waiting.</p>}
+            {rows.length > 0 && (
+                <PerformerSearch rows={rows}>
+                    {(matches) => <RunningOrder matches={matches} positions={positions} />}
+                </PerformerSearch>
+            )}
+        </>
+    );
+}
+
+function RunningOrder({ matches, positions }) {
+    const current = matches.find((row) => row.status === 'playing');
+    const next = matches.find((row) => positions.get(row.id) === 1);
+    const finished = matches.filter((row) => row.status === 'completed');
+    const waiting = matches.filter((row) => positions.get(row.id) > 1);
+    const pending = matches.filter((row) => row.status === 'pending');
+    return (
+        <>
+            {(current || next) && (
+                <section className="emcee-leads" aria-label="On stage and next up">
+                    {current && <Performer key={current.id} row={current} tone="stage" />}
+                    {next && <Performer key={next.id} row={next} tone="next" label="Up next" />}
+                </section>
+            )}
+            {finished.length > 0 && (
+                <section className="desk-panel">
+                    <h2>Just played</h2>
+                    {finished.map((row) => <Performer key={row.id} row={row} showTime />)}
+                </section>
+            )}
+            {waiting.length > 0 && (
+                <section className="desk-panel">
+                    <h2>Later in the lineup</h2>
+                    {waiting.map((row) => (
+                        <Performer key={row.id} row={row} label={'#' + positions.get(row.id) + ' in line'} />
+                    ))}
+                </section>
+            )}
+            {pending.length > 0 && (
+                <section className="desk-panel">
+                    <h2>Pending requests</h2>
+                    {pending.map((row) => <Performer key={row.id} row={row} />)}
+                </section>
+            )}
+        </>
+    );
+}
